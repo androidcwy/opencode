@@ -10,6 +10,7 @@ import { ConfigCompaction } from "./config/compaction.js"
 import { ConfigCommand } from "./config/command.js"
 import { ConfigExperimental } from "./config/experimental.js"
 import { ConfigFormatter } from "./config/formatter.js"
+import { ConfigLead } from "./config/lead.js"
 import { ConfigLSP } from "./config/lsp.js"
 import { ConfigMCP } from "./config/mcp.js"
 import { ConfigModel } from "./config/model.js"
@@ -117,6 +118,7 @@ export class Info extends Schema.Class<Info>("Config.Info")({
     description: "Keep recently active sessions warm with transient model requests (default: false)",
   }),
   providers: Schema.Record(Schema.String, ConfigProvider.Info).pipe(optional),
+  lead: ConfigLead.Info.pipe(optional),
   experimental: ConfigExperimental.Info.pipe(optional),
 }) {}
 
@@ -129,6 +131,29 @@ export const Patch = Schema.Struct({
   }).pipe(optional),
   experimental: Schema.Struct({
     mcp_apps: Schema.NullOr(Schema.Boolean).pipe(optional),
+  }).pipe(optional),
+  providers: Schema.Struct({
+    omniroute: Schema.Struct({
+      settings: Schema.Struct({
+        baseURL: Schema.NullOr(Schema.String).pipe(optional),
+        apiKey: Schema.NullOr(Schema.String).pipe(optional),
+        timeout: Schema.NullOr(Schema.Union([Schema.Finite, Schema.Literal(false)])).pipe(optional),
+      }).pipe(optional),
+    }).pipe(optional),
+  }).pipe(optional),
+  lead: Schema.Struct({
+    models: Schema.Struct({
+      plan: Schema.NullOr(ConfigModel.Short).pipe(optional),
+      exec: Schema.NullOr(ConfigModel.Short).pipe(optional),
+      review: Schema.NullOr(ConfigModel.Short).pipe(optional),
+    }).pipe(optional),
+    prompts: Schema.Struct({
+      plan: Schema.NullOr(Schema.String).pipe(optional),
+      exec: Schema.NullOr(Schema.String).pipe(optional),
+      review: Schema.NullOr(Schema.String).pipe(optional),
+    }).pipe(optional),
+    max_retries: Schema.NullOr(Schema.Int).pipe(optional),
+    auto_mode: Schema.NullOr(Schema.Boolean).pipe(optional),
   }).pipe(optional),
 }).annotate({ identifier: "Config.Patch" })
 export interface Patch extends Schema.Schema.Type<typeof Patch> {}

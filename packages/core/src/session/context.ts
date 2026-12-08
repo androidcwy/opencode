@@ -4,6 +4,7 @@ import { Model } from "../model.js"
 import { Permission } from "../permission.js"
 import { Context, Effect, Layer } from "effect"
 import { Agent } from "../agent.js"
+import { Lead } from "../lead.js"
 import type { SessionRequestKind } from "@opencode/plugin/effect/session"
 import { CodeModeAgents } from "../codemode/agents.js"
 import { CodeModeApi } from "../codemode/api.js"
@@ -168,7 +169,7 @@ const layer = Layer.effect(
         return yield* Effect.interrupt
 
       yield* mcpTools.flush
-      const agent = yield* agents.select(session.agent)
+      const agent = yield* agents.select(Lead.resolveStageAgent(session) ?? session.agent)
       if (!agent.info) return yield* new AgentNotFoundError({ sessionID: session.id, agent: session.agent ?? agent.id })
       // Session permissions narrow discovery the same way they narrow the tool snapshot.
       const policy = Permission.Policy.fromRules(agent.info.permissions, session.permissions ?? [])

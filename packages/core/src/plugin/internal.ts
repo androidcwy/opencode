@@ -51,6 +51,7 @@ import { KV } from "../kv.js"
 import { Location } from "../location.js"
 import { Machines } from "../machine/machines.js"
 import { ModelsDev } from "../models-dev.js"
+import { OmniRoute } from "../omniroute.js"
 import { Mcp } from "../mcp/index.js"
 import { Npm } from "@opencode/util/npm"
 import { Permission } from "../permission.js"
@@ -113,10 +114,12 @@ import { IdentityPlugin } from "./identity.js"
 import { ForkNoticePlugin } from "./fork-notice.js"
 import { HomeMemoryPlugin } from "./home-memory.js"
 import { PlanPlugin } from "./plan.js"
+import { LeadPlugin } from "./lead.js"
 import { GoalPlugin } from "./goal.js"
 import { ModelsDevPlugin } from "./models-dev.js"
 import { McpCodeModeDefaultsPlugin } from "./mcp-codemode-defaults.js"
 import { ProviderPlugins } from "./provider.js"
+import { OmniRouteOnlyPlugin } from "./provider/omniroute.js"
 import { DynamicProviderPlugin } from "./provider/dynamic.js"
 import { OpencodePlugin } from "./provider/opencode.js"
 import { WebSearchPlugins } from "./websearch/index.js"
@@ -168,6 +171,7 @@ const nodes = [
   Location.node,
   Machines.node,
   ModelsDev.node,
+  OmniRoute.node,
   Mcp.node,
   Npm.node,
   Permission.node,
@@ -216,6 +220,7 @@ const pre = [
   ForkNoticePlugin.Plugin,
   HomeMemoryPlugin.Plugin,
   PlanPlugin.Plugin,
+  LeadPlugin.Plugin,
   CommandPlugin.Plugin,
   GoalPlugin.Plugin,
   SkillPlugin.Plugin,
@@ -278,6 +283,7 @@ const post = [
   DynamicProviderPlugin,
   ConfigObservers.websearch,
   ConfigPolicyPlugin.Plugin,
+  OmniRouteOnlyPlugin,
 ] as const satisfies readonly InternalPlugin[]
 
 // Repository config must not switch off policy enforcement or the Console connection that delivers

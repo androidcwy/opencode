@@ -337,6 +337,11 @@ import type {
   ExperimentalSpaceUnsubscribeInput,
   ExperimentalSpaceUnsubscribeOutput,
   ExperimentalSpaceResetOutput,
+  ExperimentalOmnirouteStatusOutput,
+  ExperimentalOmnirouteRefreshInput,
+  ExperimentalOmnirouteRefreshOutput,
+  ExperimentalLeadActionInput,
+  ExperimentalLeadActionOutput,
   ShellListInput,
   ShellListOutput,
   ShellCreateInput,
@@ -2122,6 +2127,45 @@ const EndpointExperimentalSpaceUnsubscribe =
 const EndpointExperimentalSpaceReset = (raw: RawClient["server.experimental"]) => () =>
   preserveEffect<ExperimentalSpaceResetOutput>()(raw["space.reset"]({}).pipe(Effect.mapError(mapClientError)))
 
+const EndpointExperimentalOmnirouteStatus = (raw: RawClient["server.experimental"]) => () =>
+  preserveEffect<ExperimentalOmnirouteStatusOutput>()(
+    raw["omniroute.status"]({}).pipe(
+      Effect.mapError(mapClientError),
+      Effect.map((value) => value.data),
+    ),
+  )
+
+const EndpointExperimentalOmnirouteRefresh =
+  (raw: RawClient["server.experimental"]) => (input?: ExperimentalOmnirouteRefreshInput) =>
+    preserveEffect<ExperimentalOmnirouteRefreshOutput>()(
+      raw["omniroute.refresh"]({
+        payload: {
+          baseURL: input?.["baseURL"],
+          apiKey: input?.["apiKey"],
+          timeout: input?.["timeout"],
+          save: input?.["save"],
+        },
+      }).pipe(
+        Effect.mapError(mapClientError),
+        Effect.map((value) => value.data),
+      ),
+    )
+
+type ExperimentalLeadActionRequest = Parameters<RawClient["server.experimental"]["lead.action"]>[0] & {
+  readonly responseMode?: "decoded-only"
+}
+const EndpointExperimentalLeadAction =
+  (raw: RawClient["server.experimental"]) => (input: ExperimentalLeadActionInput) =>
+    preserveEffect<ExperimentalLeadActionOutput>()(
+      raw["lead.action"]({
+        params: { sessionID: input["sessionID"] },
+        payload: input["payload"],
+      } as ExperimentalLeadActionRequest).pipe(
+        Effect.mapError(mapClientError),
+        Effect.map((value) => value.data),
+      ),
+    )
+
 const adaptGroupExperimental = (raw: RawClient["server.experimental"]) => ({
   persistentPty: {
     read: EndpointExperimentalPersistentPtyRead(raw),
@@ -2194,6 +2238,8 @@ const adaptGroupExperimental = (raw: RawClient["server.experimental"]) => ({
     unsubscribe: EndpointExperimentalSpaceUnsubscribe(raw),
     reset: EndpointExperimentalSpaceReset(raw),
   },
+  omniroute: { status: EndpointExperimentalOmnirouteStatus(raw), refresh: EndpointExperimentalOmnirouteRefresh(raw) },
+  lead: { action: EndpointExperimentalLeadAction(raw) },
 })
 
 const EndpointShellList = (raw: RawClient["server.shell"]) => (input?: ShellListInput) =>
@@ -2411,7 +2457,13 @@ const adaptGroupConfig = (raw: RawClient["server.config"]) => ({
 const EndpointExperimentalConfigUpdate = (raw: RawClient["server.config"]) => (input?: ExperimentalConfigUpdateInput) =>
   preserveEffect<ExperimentalConfigUpdateOutput>()(
     raw["config.update"]({
-      payload: { shell: input?.["shell"], agents: input?.["agents"], experimental: input?.["experimental"] },
+      payload: {
+        shell: input?.["shell"],
+        agents: input?.["agents"],
+        experimental: input?.["experimental"],
+        providers: input?.["providers"],
+        lead: input?.["lead"],
+      },
     }).pipe(Effect.mapError(mapClientError)),
   )
 

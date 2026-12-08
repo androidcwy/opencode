@@ -341,6 +341,11 @@ import type {
   ExperimentalSpaceUnsubscribeInput,
   ExperimentalSpaceUnsubscribeOutput,
   ExperimentalSpaceResetOutput,
+  ExperimentalOmnirouteStatusOutput,
+  ExperimentalOmnirouteRefreshInput,
+  ExperimentalOmnirouteRefreshOutput,
+  ExperimentalLeadActionInput,
+  ExperimentalLeadActionOutput,
   ShellListInput,
   ShellListOutput,
   ShellCreateInput,
@@ -2259,6 +2264,50 @@ export function make(options: ClientOptions) {
             requestOptions,
           ),
       },
+      omniroute: {
+        status: (requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalOmnirouteStatusOutput }>(
+            {
+              method: "GET",
+              path: `/api/experimental/omniroute/status`,
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
+        refresh: (input?: ExperimentalOmnirouteRefreshInput, requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalOmnirouteRefreshOutput }>(
+            {
+              method: "POST",
+              path: `/api/experimental/omniroute/refresh`,
+              body: {
+                baseURL: input?.["baseURL"],
+                apiKey: input?.["apiKey"],
+                timeout: input?.["timeout"],
+                save: input?.["save"],
+              },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
+      },
+      lead: {
+        action: (input: ExperimentalLeadActionInput, requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalLeadActionOutput }>(
+            {
+              method: "POST",
+              path: `/api/experimental/lead/${encodeURIComponent(input.sessionID)}/action`,
+              body: input["payload"],
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
+      },
       migration: {
         v1: {
           status: (requestOptions?: RequestOptions) =>
@@ -2308,7 +2357,13 @@ export function make(options: ClientOptions) {
             {
               method: "PATCH",
               path: `/api/experimental/config`,
-              body: { shell: input?.["shell"], agents: input?.["agents"], experimental: input?.["experimental"] },
+              body: {
+                shell: input?.["shell"],
+                agents: input?.["agents"],
+                experimental: input?.["experimental"],
+                providers: input?.["providers"],
+                lead: input?.["lead"],
+              },
               successStatus: 204,
               declaredStatuses: [400, 401, 404],
               empty: true,

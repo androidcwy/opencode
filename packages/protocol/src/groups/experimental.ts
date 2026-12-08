@@ -1,6 +1,8 @@
 import { ArtifactEndpoints } from "./artifact.js"
 import { BlobEndpoints } from "./blob.js"
 import { BrowserTunnelEndpoint } from "./experimental/browser-tunnel.js"
+import { LeadEndpoints } from "./experimental/lead.js"
+import { OmniRouteEndpoints } from "./experimental/omniroute.js"
 import { AutomationEndpoints } from "./automation.js"
 import { JobEndpoints } from "./job.js"
 import { MachineEndpoints } from "./machine.js"
@@ -20,4 +22,6 @@ export const ExperimentalGroup = PersistentPtyGroup.add(
   ...MachineEndpoints,
   ...PushEndpoints,
   ...SpaceEndpoints,
+  ...OmniRouteEndpoints,
+  ...LeadEndpoints,
 )
