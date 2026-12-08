@@ -48,6 +48,7 @@ import {
 } from "./activity-chips"
 import { SessionComposerLane, useComposerLaneAlignment } from "./composer-lane"
 import { SessionTodoPill } from "./todo-pill"
+import { SessionLeadBar } from "./lead-bar"
 import { sessionTodos, todoFinished } from "./todos"
 import { useOpenSessionRoute } from "../session-identity-header"
 import { resolveSessionComposerSelection } from "./selection"
@@ -673,6 +674,12 @@ export function ActiveSessionComposerRegion(props: {
             </Show>
             <SessionPluginPills session={props.view()} screen={props.screen} alignment={alignment} />
           </SessionComposerLane>
+          <SessionLeadBar
+            sessionID={props.session.identity.params.id}
+            info={props.session.data.info()}
+            working={props.session.data.working()}
+            onFocusPrompt={props.model.region.focusPrompt}
+          />
           <SessionQueuePanel queue={props.model.queue} hidden={props.model.region.state.blocked()} />
           <SessionGoLimitTray
             sessionID={props.session.identity.params.id}

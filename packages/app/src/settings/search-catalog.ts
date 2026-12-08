@@ -353,7 +353,8 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
 export const serverSettings: Entry<SettingsServerTab | "servers">[] = [
   { tab: "projects", label: "settings.tab.projects" },
   { tab: "workspaces", label: "settings.tab.workspaces", keywords: "workspaces disk usage cleanup delete" },
-  { tab: "providers", label: "settings.providers.title", keywords: "connect api key credentials" },
+  { tab: "providers", label: "settings.omniroute.title", keywords: "omniroute connect api key base url models" },
+  { tab: "lead", label: "settings.lead.title", keywords: "lead plan exec review orchestration auto retry prompt" },
   { tab: "models", label: "settings.models.title", keywords: "model picker visibility" },
   {
     tab: "models",

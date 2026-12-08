@@ -1,5 +1,5 @@
 import type { Data } from "@opencode/client/solid"
-import type { SessionMessageUser } from "@opencode/client/promise"
+import type { SessionInfo, SessionMessageUser } from "@opencode/client/promise"
 import type { Accessor } from "solid-js"
 import type { ModelSelection } from "@/providers/models/selection"
 import type { ServerSDK } from "@/runtime/server/client"
@@ -20,6 +20,7 @@ export type ComposerControls = {
     selection: ModelSelection
     providerName?: string
     label?: ComposerModelLabel
+    leadSummary?: string
     paid: boolean
     /** What the model trigger says about the selected model's limits. */
     badge?: ModelBadge
@@ -118,6 +119,7 @@ export type ComposerSession = {
         agent?: string
         model?: { id: string; providerID: string; variant?: string }
         revert?: { messageID: string }
+        metadata?: SessionInfo["metadata"]
       }
     | undefined
   >

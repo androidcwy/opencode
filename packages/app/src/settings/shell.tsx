@@ -15,6 +15,7 @@ import { experimentalSettingsAvailable, SettingsExperimental } from "./experimen
 import { SettingsKeybinds } from "./keybinds/keybinds"
 import { SettingsNotifications } from "./notifications/notifications"
 import { SettingsProviders } from "./providers/providers"
+import { SettingsLead } from "./lead/lead"
 import { SettingsModels } from "./models/models"
 import { SettingsServerGeneral, SettingsServerList } from "./servers/servers"
 import { SettingsServerSwitcher } from "./servers/switcher"
@@ -44,7 +45,8 @@ const rootClientTabs = [
 ] as const
 
 const serverTabs = [
-  { value: "providers", icon: pageIcons.providers, label: "settings.providers.title" },
+  { value: "providers", icon: pageIcons.providers, label: "settings.omniroute.title" },
+  { value: "lead", icon: pageIcons.lead, label: "settings.lead.title" },
   { value: "models", icon: pageIcons.models, label: "settings.models.title" },
   { value: "extensions", icon: pageIcons.extensions, label: "settings.tab.extensions" },
   { value: "projects", icon: pageIcons.projects, label: "settings.tab.projects" },
@@ -53,7 +55,8 @@ const serverTabs = [
 
 // The heading of each per-server page, which its unreachable state keeps.
 const serverPages = {
-  providers: { title: "settings.providers.title", description: "settings.providers.description" },
+  providers: { title: "settings.omniroute.title", description: "settings.omniroute.subtitle" },
+  lead: { title: "settings.lead.title", description: "settings.lead.subtitle" },
   models: { title: "settings.models.title", description: "settings.models.description" },
   extensions: { title: "settings.tab.extensions", description: "settings.extensions.description" },
   projects: { title: "settings.projects.title", description: "settings.projects.description" },
@@ -306,6 +309,9 @@ function RootSettings() {
                   surface.select("models")
                 }}
               />
+            </SettingsPanel>
+            <SettingsPanel value="lead">
+              <SettingsLead directory={activeDirectory()} headerAction={<SettingsServerSwitcher />} />
             </SettingsPanel>
             <SettingsPanel value="models">
               <SettingsModels

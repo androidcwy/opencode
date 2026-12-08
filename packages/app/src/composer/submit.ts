@@ -21,6 +21,7 @@ import type {
   ComposerSubmissionHandle,
 } from "./adapter"
 import { buildPromptRequest, commentMentions, noteComment, quoteComment } from "./request"
+import { buildLeadPromptMetadata } from "@/providers/models/lead-state"
 import { getDirectory, getFilename } from "@opencode/util/path"
 import { setCursorPosition } from "./editor/dom"
 import { blobDataUrl, resolveBlobUrl } from "@/runtime/persistence/drafts"
@@ -650,7 +651,17 @@ function handoffMessage(
           },
         ]
       }),
-      ...(value.selection && { agent: value.selection.agent, model: selectionModel(value.selection) }),
+      ...(value.selection &&
+        (value.selection.agent === "lead"
+          ? {
+              agent: value.selection.agent,
+              model: selectionModel(value.selection),
+              lead: buildLeadPromptMetadata(undefined),
+            }
+          : {
+              agent: value.selection.agent,
+              model: selectionModel(value.selection),
+            })),
     },
     time: { created: Date.now() },
   }
@@ -994,6 +1005,19 @@ async function admitPrompt(
   // A retried admission reuses the first commit rather than switching again.
   let committed: Promise<unknown> | undefined
 
+  const baseMetadata = {
+    displayText: request.displayText,
+    comments: request.comments,
+    attachments: request.attachments,
+    agent: value.selection.agent,
+    model: selectionModel(value.selection),
+  }
+
+  const metadata =
+    value.selection.agent === "lead"
+      ? { ...baseMetadata, lead: buildLeadPromptMetadata(session.current()?.metadata) }
+      : baseMetadata
+
   const admission = {
     id: value.id,
     sessionID: session.id,
@@ -1007,13 +1031,7 @@ async function admitPrompt(
     })),
     agents: request.agents,
     skills: request.skills,
-    metadata: {
-      displayText: request.displayText,
-      comments: request.comments,
-      attachments: request.attachments,
-      agent: value.selection.agent,
-      model: selectionModel(value.selection),
-    },
+    metadata,
     // The data layer runs this in the prompt's turn of the send chain. The selection's commit follows what the
     // plugins prepare, so a send cancelled meanwhile stops here and nothing of it reaches the server.
     prepare: () => (committed ??= (gate?.open ?? Promise.resolve()).then(() => (staged ? undefined : commit()))),
