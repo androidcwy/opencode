@@ -614,9 +614,37 @@ export function configured(options?: Options) {
 export const node = configured()
 
 function applyPatch(text: string, patch: Patch) {
-  const withShell = patch.shell !== undefined ? editConfigJson(text, ["shell"], patch.shell ?? undefined) : text
-  if (patch.agents?.title?.model === undefined) return withShell
-  return applyTitleModelPatch(withShell, patch.agents.title.model)
+  let next = patch.shell !== undefined ? editConfigJson(text, ["shell"], patch.shell ?? undefined) : text
+  if (patch.agents?.title?.model !== undefined) next = applyTitleModelPatch(next, patch.agents.title.model)
+  const omniroute = patch.providers?.omniroute?.settings
+  if (omniroute) {
+    if (omniroute.baseURL !== undefined)
+      next = editConfigJson(next, ["providers", "omniroute", "settings", "baseURL"], omniroute.baseURL ?? undefined)
+    if (omniroute.apiKey !== undefined)
+      next = editConfigJson(next, ["providers", "omniroute", "settings", "apiKey"], omniroute.apiKey ?? undefined)
+    if (omniroute.timeout !== undefined)
+      next = editConfigJson(next, ["providers", "omniroute", "settings", "timeout"], omniroute.timeout ?? undefined)
+  }
+  const lead = patch.lead
+  if (lead) {
+    if (lead.models?.plan !== undefined)
+      next = editConfigJson(next, ["lead", "models", "plan"], lead.models.plan ?? undefined)
+    if (lead.models?.exec !== undefined)
+      next = editConfigJson(next, ["lead", "models", "exec"], lead.models.exec ?? undefined)
+    if (lead.models?.review !== undefined)
+      next = editConfigJson(next, ["lead", "models", "review"], lead.models.review ?? undefined)
+    if (lead.prompts?.plan !== undefined)
+      next = editConfigJson(next, ["lead", "prompts", "plan"], lead.prompts.plan ?? undefined)
+    if (lead.prompts?.exec !== undefined)
+      next = editConfigJson(next, ["lead", "prompts", "exec"], lead.prompts.exec ?? undefined)
+    if (lead.prompts?.review !== undefined)
+      next = editConfigJson(next, ["lead", "prompts", "review"], lead.prompts.review ?? undefined)
+    if (lead.max_retries !== undefined)
+      next = editConfigJson(next, ["lead", "max_retries"], lead.max_retries ?? undefined)
+    if (lead.auto_mode !== undefined)
+      next = editConfigJson(next, ["lead", "auto_mode"], lead.auto_mode ?? undefined)
+  }
+  return next
 }
 
 function applyTitleModelPatch(text: string, model: string | null) {

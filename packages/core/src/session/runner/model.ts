@@ -7,6 +7,7 @@ import { Provider } from "@opencode/schema/provider"
 import { Context, Effect, Layer, Schema } from "effect"
 import type { SessionRequestKind } from "@opencode/plugin/effect/session"
 import { Agent } from "../../agent.js"
+import { Lead } from "../../lead.js"
 import { ModelResolver } from "../../model-resolver.js"
 import { PluginHooks } from "../../plugin/hooks.js"
 import { SessionSchema } from "../schema.js"
@@ -95,6 +96,18 @@ const layer = Layer.effect(
         available().pipe(
           Effect.map((models) => models.find((model) => model.providerID === ref.providerID && model.id === ref.id)),
         )
+      const stageAgentID = Lead.resolveStageAgent(session)
+      const stageModel = Lead.resolveStageModel(session)
+      if (stageModel) {
+        const info = yield* find(stageModel)
+        if (info) return { info, variant: stageModel.variant }
+        return yield* new ModelUnavailableError({ providerID: stageModel.providerID, modelID: stageModel.id })
+      }
+      if (stageAgentID) {
+        const stageDefault = (yield* agents.select(stageAgentID)).info?.model
+        const preferred = stageDefault && (yield* find(stageDefault))
+        if (preferred) return { info: preferred, variant: stageDefault.variant }
+      }
       if (session.model) {
         const info = yield* find(session.model)
         if (info) return { info, variant: session.model.variant }

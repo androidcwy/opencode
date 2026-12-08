@@ -27,7 +27,9 @@ import { makeAutomation } from "./automation"
 import { makeJob } from "./job"
 import { makeMachine, makeMachineLink } from "./machine"
 import { makePersistentPtyHandoff } from "./persistent-pty-handoff"
+import { makeLead } from "./lead"
 import { makeMediaGet } from "./media"
+import { makeOmniRoute } from "./omniroute"
 import { makePush } from "./push"
 import { makeSpace } from "./space"
 import { type Outbound, runPtySocket } from "./pty-socket"
@@ -49,6 +51,8 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
     const machine = yield* makeMachine
     const machineLink = yield* makeMachineLink
     const browserTunnel = yield* makeBrowserTunnel
+    const lead = yield* makeLead
+    const omniroute = yield* makeOmniRoute
     const push = yield* makePush
 
     return handlers
@@ -86,6 +90,9 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
       .handle("space.subscribe", (ctx) => space.subscribe(ctx.payload))
       .handle("space.unsubscribe", (ctx) => space.unsubscribe(ctx.payload))
       .handle("space.reset", () => space.reset())
+      .handle("omniroute.status", (ctx) => omniroute.status(ctx.request))
+      .handle("omniroute.refresh", (ctx) => omniroute.refresh(ctx.request, ctx.payload))
+      .handle("lead.action", (ctx) => lead.action(ctx.params.sessionID, ctx.payload))
       .handle("artifacts.providers", (ctx) => artifact.providers(ctx.query, ctx.request))
       .handle("artifacts.list", (ctx) => artifact.list(ctx.query, ctx.request))
       .handle("artifacts.create", (ctx) => artifact.create(ctx.query, ctx.payload, ctx.request))

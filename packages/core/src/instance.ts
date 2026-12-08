@@ -4,6 +4,7 @@ import { App } from "./app.js"
 import { Artifact } from "./artifact.js"
 import { AISDK } from "./aisdk.js"
 import { Model } from "./model.js"
+import { OmniRoute } from "./omniroute.js"
 import { Provider } from "./provider.js"
 import { Command } from "./command.js"
 import { CodeModeSnapshotSweep } from "./codemode/snapshot-sweep.js"
@@ -81,6 +82,7 @@ const nodes = [
   Integration.node,
   Provider.node,
   Model.node,
+  OmniRoute.node,
   ModelResolver.node,
   AISDK.node,
   Plugin.node,

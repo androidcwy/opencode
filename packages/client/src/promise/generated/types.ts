@@ -456,6 +456,39 @@ export type SpaceCursor = string
 
 export type SpaceEpoch = string
 
+export type OmniRouteStatus = {
+  baseURL: string
+  hasApiKey: boolean
+  timeout?: number | false | undefined
+  connected: boolean
+  modelCount: number
+  lastChecked?: number | undefined
+  lastError?: string | undefined
+}
+
+export type OmniRouteRefreshResult = {
+  ok: boolean
+  baseURL: string
+  modelCount: number
+  models: Array<{ id: string; name?: string | undefined; owned_by?: string | undefined }>
+  error?: string | undefined
+}
+
+export type LeadStatus =
+  | "idle"
+  | "running_plan"
+  | "awaiting_plan_confirm"
+  | "running_exec"
+  | "running_review"
+  | "awaiting_review_action"
+  | "completed"
+  | "failed"
+  | "stopped"
+
+export type LeadStage = "plan" | "exec" | "review"
+
+export type LeadReviewVerdict = "APPROVED" | "CHANGES_REQUESTED"
+
 export type ReferenceGitSource = { type: "git"; repository: string; branch?: string }
 
 export type VcsBranch = { current?: string; default?: string }
@@ -488,6 +521,8 @@ export type ConfigWorktree = { directory: string }
 export type ConfigModelReasoning =
   | { supported: false }
   | { supported: true; toggle?: boolean; effort?: Array<string>; budget?: { min?: number; max?: number } }
+
+export type ConfigLeadPrompts = { plan?: string; exec?: string; review?: string }
 
 export type ConfigShellOption = { path: string; name: string; acceptable: boolean }
 
@@ -1257,6 +1292,12 @@ export type WebSearchProvider = { id: WebSearchID; name: string }
 
 export type UsageLimitsGo = { rolling: UsageLimitsMeter; weekly: UsageLimitsMeter; monthly: UsageLimitsMeter }
 
+export type ConfigLeadModels = {
+  plan?: ConfigModelShort | { providerID: string; model: string; variant?: string }
+  exec?: ConfigModelShort | { providerID: string; model: string; variant?: string }
+  review?: ConfigModelShort | { providerID: string; model: string; variant?: string }
+}
+
 export type ConfigModelCapabilities = {
   tools?: boolean
   freeform?: Array<ToolFreeformFormat>
@@ -1334,6 +1375,8 @@ export type SessionContextUsageWindow = {
   lastReasoning: number
   model?: ModelRef
 }
+
+export type LeadStageModels = { plan?: ModelRef; exec?: ModelRef; review?: ModelRef }
 
 export type ProviderSettings = {
   timeout?: number | false
@@ -2708,6 +2751,22 @@ export type SessionStatsInfo = {
   models: Array<SessionStatsModelUsage>
 }
 
+export type LeadSessionState = {
+  enabled: boolean
+  autoMode: boolean
+  models: LeadStageModels
+  status: LeadStatus
+  currentStage?: LeadStage
+  failedStage?: LeadStage
+  error?: string
+  userGoal?: string
+  planText?: string
+  reviewText?: string
+  reviewVerdict?: LeadReviewVerdict
+  retryCount: number
+  maxRetries: number
+}
+
 export type ProviderRequest = {
   settings: ProviderSettings
   headers: { [x: string]: string }
@@ -2989,6 +3048,7 @@ export type ConfigEntry =
             }
           }
         }
+        lead?: { models?: ConfigLeadModels; prompts?: ConfigLeadPrompts; max_retries?: number; auto_mode?: boolean }
         experimental?: {
           portable_shell_scanner?: boolean
           codemode_vm?: boolean
@@ -5453,6 +5513,45 @@ export type ExperimentalSpaceUnsubscribeOutput = void
 
 export type ExperimentalSpaceResetOutput = void
 
+export type ExperimentalOmnirouteStatusOutput = { data: OmniRouteStatus }["data"]
+
+export type ExperimentalOmnirouteRefreshInput = {
+  readonly baseURL?: string | undefined
+  readonly apiKey?: string | null | undefined
+  readonly timeout?: number | false | null | undefined
+  readonly save?: boolean | undefined
+}
+
+export type ExperimentalOmnirouteRefreshOutput = { data: OmniRouteRefreshResult }["data"]
+
+export type ExperimentalLeadActionInput = {
+  readonly sessionID: string
+  readonly payload:
+    | { readonly type: "confirm_plan" }
+    | { readonly type: "send_back_exec"; readonly feedback?: string | null }
+    | {
+        readonly type: "retry_stage"
+        readonly model?: { readonly id: string; readonly providerID: string; readonly variant?: string } | null
+      }
+    | { readonly type: "stop" }
+    | {
+        readonly type: "update_state"
+        readonly autoMode?: boolean | null
+        readonly enable?: boolean | null
+        readonly models?: {
+          readonly plan?: { readonly id: string; readonly providerID: string; readonly variant?: string } | null | null
+          readonly exec?: { readonly id: string; readonly providerID: string; readonly variant?: string } | null | null
+          readonly review?: {
+            readonly id: string
+            readonly providerID: string
+            readonly variant?: string
+          } | null | null
+        } | null
+      }
+}
+
+export type ExperimentalLeadActionOutput = { data: LeadSessionState }["data"]
+
 export type ShellListInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 
 export type ShellListOutput = { location: LocationPublicRef; data: Array<ShellInfo1> }
@@ -5609,6 +5708,33 @@ export type ConfigShellsOutput = Array<ConfigShellOption>
 export type ExperimentalConfigUpdateInput = {
   readonly shell?: string | null | undefined
   readonly agents?: { readonly title?: { readonly model?: string | null } } | undefined
+  readonly providers?:
+    | {
+        readonly omniroute?: {
+          readonly settings?: {
+            readonly baseURL?: string | null
+            readonly apiKey?: string | null
+            readonly timeout?: number | false | null
+          }
+        }
+      }
+    | undefined
+  readonly lead?:
+    | {
+        readonly models?: {
+          readonly plan?: string | null
+          readonly exec?: string | null
+          readonly review?: string | null
+        }
+        readonly prompts?: {
+          readonly plan?: string | null
+          readonly exec?: string | null
+          readonly review?: string | null
+        }
+        readonly max_retries?: number | null
+        readonly auto_mode?: boolean | null
+      }
+    | undefined
 }
 
 export type ExperimentalConfigUpdateOutput = void

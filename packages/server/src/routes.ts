@@ -46,6 +46,7 @@ import { SdkPlugins } from "@opencode/core/plugin/sdk"
 import { WellKnown } from "@opencode/core/wellknown"
 import { PushList } from "@opencode/core/push/list"
 import { PushSender } from "@opencode/core/push/sender"
+import { LeadOrchestrator } from "@opencode/core/lead/orchestrator"
 import { PushWatcher } from "@opencode/core/push/watcher"
 import { Workspace } from "@opencode/core/workspace"
 import { Environments } from "@opencode/core/environments"
@@ -127,6 +128,7 @@ const applicationServiceNodes = [
   // The home's key, which the link's handshake signs with.
   Identity.node,
   FileWatch.node,
+  LeadOrchestrator.node,
   PushList.node,
   PushSender.node,
   PushWatcher.node,

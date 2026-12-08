@@ -2886,6 +2886,90 @@ export type ExperimentalSpaceUnsubscribeOperation<E = never> = (
 export type ExperimentalSpaceResetOutput = void
 export type ExperimentalSpaceResetOperation<E = never> = () => Effect.Effect<ExperimentalSpaceResetOutput, E>
 
+export type ExperimentalOmnirouteStatusOutput = {
+  readonly baseURL: string
+  readonly hasApiKey: boolean
+  readonly timeout?: number | false | undefined
+  readonly connected: boolean
+  readonly modelCount: number
+  readonly lastChecked?: number | undefined
+  readonly lastError?: string | undefined
+}
+export type ExperimentalOmnirouteStatusOperation<E = never> = () => Effect.Effect<ExperimentalOmnirouteStatusOutput, E>
+
+export type ExperimentalOmnirouteRefreshInput = {
+  readonly baseURL?: string | undefined
+  readonly apiKey?: string | null | undefined
+  readonly timeout?: number | false | null | undefined
+  readonly save?: boolean | undefined
+}
+export type ExperimentalOmnirouteRefreshOutput = {
+  readonly ok: boolean
+  readonly baseURL: string
+  readonly modelCount: number
+  readonly models: ReadonlyArray<{
+    readonly id: string
+    readonly name?: string | undefined
+    readonly owned_by?: string | undefined
+  }>
+  readonly error?: string | undefined
+}
+export type ExperimentalOmnirouteRefreshOperation<E = never> = (
+  input?: ExperimentalOmnirouteRefreshInput,
+) => Effect.Effect<ExperimentalOmnirouteRefreshOutput, E>
+
+export type ExperimentalLeadActionInput = {
+  readonly sessionID: Session.ID
+  readonly payload:
+    | { readonly type: "confirm_plan" }
+    | { readonly type: "send_back_exec"; readonly feedback?: string | undefined }
+    | { readonly type: "retry_stage"; readonly model?: Model.Ref | undefined }
+    | { readonly type: "stop" }
+    | {
+        readonly type: "update_state"
+        readonly autoMode?: boolean | undefined
+        readonly enable?: boolean | undefined
+        readonly models?:
+          | {
+              readonly plan?: Model.Ref | null | undefined
+              readonly exec?: Model.Ref | null | undefined
+              readonly review?: Model.Ref | null | undefined
+            }
+          | undefined
+      }
+}
+export type ExperimentalLeadActionOutput = {
+  readonly enabled: boolean
+  readonly autoMode: boolean
+  readonly models: {
+    readonly plan?: Model.Ref | undefined
+    readonly exec?: Model.Ref | undefined
+    readonly review?: Model.Ref | undefined
+  }
+  readonly status:
+    | "idle"
+    | "running_plan"
+    | "awaiting_plan_confirm"
+    | "running_exec"
+    | "running_review"
+    | "awaiting_review_action"
+    | "completed"
+    | "failed"
+    | "stopped"
+  readonly currentStage?: ("plan" | "exec" | "review") | undefined
+  readonly failedStage?: ("plan" | "exec" | "review") | undefined
+  readonly error?: string | undefined
+  readonly userGoal?: string | undefined
+  readonly planText?: string | undefined
+  readonly reviewText?: string | undefined
+  readonly reviewVerdict?: ("APPROVED" | "CHANGES_REQUESTED") | undefined
+  readonly retryCount: number
+  readonly maxRetries: number
+}
+export type ExperimentalLeadActionOperation<E = never> = (
+  input: ExperimentalLeadActionInput,
+) => Effect.Effect<ExperimentalLeadActionOutput, E>
+
 export interface ExperimentalApi<E = never> {
   readonly persistentPty: {
     readonly read: ExperimentalPersistentPtyReadOperation<E>
@@ -2961,6 +3045,11 @@ export interface ExperimentalApi<E = never> {
     readonly unsubscribe: ExperimentalSpaceUnsubscribeOperation<E>
     readonly reset: ExperimentalSpaceResetOperation<E>
   }
+  readonly omniroute: {
+    readonly status: ExperimentalOmnirouteStatusOperation<E>
+    readonly refresh: ExperimentalOmnirouteRefreshOperation<E>
+  }
+  readonly lead: { readonly action: ExperimentalLeadActionOperation<E> }
 }
 
 export type ShellListInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
@@ -3228,6 +3317,41 @@ export interface ConfigApi<E = never> {
 export type ExperimentalConfigUpdateInput = {
   readonly shell?: string | null | undefined
   readonly agents?: { readonly title?: { readonly model?: string | null | undefined } | undefined } | undefined
+  readonly providers?:
+    | {
+        readonly omniroute?:
+          | {
+              readonly settings?:
+                | {
+                    readonly baseURL?: string | null | undefined
+                    readonly apiKey?: string | null | undefined
+                    readonly timeout?: number | false | null | undefined
+                  }
+                | undefined
+            }
+          | undefined
+      }
+    | undefined
+  readonly lead?:
+    | {
+        readonly models?:
+          | {
+              readonly plan?: string | null | undefined
+              readonly exec?: string | null | undefined
+              readonly review?: string | null | undefined
+            }
+          | undefined
+        readonly prompts?:
+          | {
+              readonly plan?: string | null | undefined
+              readonly exec?: string | null | undefined
+              readonly review?: string | null | undefined
+            }
+          | undefined
+        readonly max_retries?: number | null | undefined
+        readonly auto_mode?: boolean | null | undefined
+      }
+    | undefined
 }
 export type ExperimentalConfigUpdateOutput = void
 export type ExperimentalConfigUpdateOperation<E = never> = (
