@@ -51,6 +51,7 @@ export function Composer(props: {
   }
 
   const modelLabel = () => {
+    if (props.model.model.leadSummary) return { provider: undefined, model: props.model.model.leadSummary }
     const preview = props.model.model.preview
     const label = preview ? preview.label : props.model.model.label
 

@@ -26,6 +26,7 @@ import {
   sessionReferenceText,
   setupSessionLinks,
 } from "../components/markdown-session-links"
+import { Badge } from "@opencode/ui/badge"
 import { useMarkdown } from "../context/markdown"
 import { useSources } from "../context/sources"
 import { SourcesChip } from "../sources/sources-chip"
@@ -1129,8 +1130,49 @@ export function AssistantTextContent(props: {
 
   const interrupted = () => isInterruptedError(props.message.error)
 
+  const leadStage = createMemo(() => {
+    const agent = props.message.agent
+
+    if (agent === "lead-plan") return "plan" as const
+
+    if (agent === "lead-exec") return "exec" as const
+
+    if (agent === "lead-review") return "review" as const
+
+    return undefined
+  })
+
+  const leadStatus = createMemo(() => {
+    if (props.message.error) return "failed" as const
+
+    if (props.message.time.completed !== undefined) return "completed" as const
+
+    return "running" as const
+  })
+
+  const leadBadgeVariant = () => {
+    const current = leadStatus()
+
+    if (current === "failed") return "danger" as const
+
+    if (current === "running") return "accent" as const
+
+    return "neutral" as const
+  }
+
+  const leadModelName = createMemo(() => {
+    const model = props.message.model
+
+    if (!model) return ""
+
+    const name = data.store.provider?.all?.get(model.providerID)?.models?.[model.id]?.name ?? model.id
+
+    return name.replace("(latest)", "").trim()
+  })
+
   const labels = createMemo<MetaItem[]>(() => {
-    const agent = agentLabel(props.message.agent, data.agents)
+    const stage = leadStage()
+    const agent = stage ? i18n.t(`ui.lead.stage.${stage}`) : agentLabel(props.message.agent, data.agents)
 
     return [...(agent ? [{ label: agent }] : []), ...modelItems(data, props.message.model)]
   })
@@ -1201,6 +1243,27 @@ export function AssistantTextContent(props: {
   return (
     <Show when={props.text}>
       <div data-component="text-part" data-timeline-part-id={props.id}>
+        <Show when={leadStage()}>
+          {(stage) => (
+            <div class="mb-1.5 flex flex-wrap items-center gap-1.5 text-11-medium">
+              <Badge variant={leadBadgeVariant()}>
+                {i18n.t(`ui.lead.stage.${stage()}`)}
+              </Badge>
+              <Show when={leadModelName()}>
+                {(name) => <span class="text-v2-text-text-muted">{name()}</span>}
+              </Show>
+              <span class="text-v2-text-text-faint">·</span>
+              <span
+                classList={{
+                  "text-[var(--v2-state-fg-critical)]": leadStatus() === "failed",
+                  "text-v2-text-text-muted": leadStatus() !== "failed",
+                }}
+              >
+                {i18n.t(`ui.lead.status.${leadStatus()}`)}
+              </span>
+            </div>
+          )}
+        </Show>
         <div data-slot="text-part-body">
           <PacedMarkdown text={props.text} cacheKey={props.id} streaming={props.message.time.completed === undefined} />
         </div>

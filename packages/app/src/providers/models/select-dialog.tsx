@@ -34,6 +34,10 @@ import { TextInput } from "@opencode/ui/text-input"
 import { ModelTooltip } from "./tooltip"
 import { ModelDetails } from "./details"
 import { useLanguage } from "@/runtime/i18n/language"
+import { useServerSDK } from "@/runtime/server/client"
+import { useParams } from "@solidjs/router"
+import { SegmentedControl, SegmentedControlItem } from "@opencode/ui/segmented-control"
+import { LeadModelPanel } from "./lead-panel"
 import { ExternalLink } from "@/runtime/platform/external-link"
 import { useData } from "@/runtime/server/current"
 import { useWorkspaceLocation } from "@/workspaces/location"
@@ -573,7 +577,46 @@ function ChatgptPlanFooter() {
 export function DialogSelectModel(props: { provider?: string; model?: ModelState }) {
   const dialog = useDialog()
   const language = useLanguage()
+  const local = useLocal()
+  const params = useParams<{ id?: string }>()
+  const serverSdk = useServerSDK()
   const data = useData()
+  const hasLeadAgent = createMemo(() => local.agent.list().some((agent) => agent.name === "lead"))
+
+  const [pickerMode, setPickerMode] = createSignal<"single" | "lead">(
+    local.agent.current()?.name === "lead" ? "lead" : "single",
+  )
+
+  const switchPickerMode = (next: string | null) => {
+    if (next !== "single" && next !== "lead") return
+
+    setPickerMode(next)
+
+    if (next === "lead") {
+      local.agent.set("lead")
+
+      if (params.id) {
+        void serverSdk.api.experimental.lead
+          .action({ sessionID: params.id, payload: { type: "update_state", enable: true } })
+          .catch(() => undefined)
+      }
+
+      return
+    }
+
+    if (local.agent.current()?.name === "lead") {
+      const fallbackAgent = local.agent.list().find((agent) => agent.name !== "lead")?.name
+
+      if (fallbackAgent) local.agent.set(fallbackAgent)
+    }
+
+    if (params.id) {
+      void serverSdk.api.experimental.lead
+        .action({ sessionID: params.id, payload: { type: "update_state", enable: false } })
+        .catch(() => undefined)
+    }
+  }
+
   const location = useWorkspaceLocation()
   const integrations = useIntegrations(() => location().directory)
   const accountActions = useProviderAccountActions(() => location().directory)
@@ -989,12 +1032,16 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
     document,
     "mousedown",
     (event: MouseEvent) => {
+      if (pickerMode() !== "single") return
+
       if (inDialog(event.target) && event.target !== field()) event.preventDefault()
     },
     { capture: true },
   )
 
   createEventListener(document, "focusin", (event: FocusEvent) => {
+    if (pickerMode() !== "single") return
+
     const target = event.target
 
     // The header's menus, the account switcher and the Go meter, keep focus they got from the keyboard. Closing after a
@@ -1168,6 +1215,18 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
         <DialogTitle>{language.t("dialog.model.select.title")}</DialogTitle>
       </div>
       <DialogBody class="command-palette-body">
+        <Show when={hasLeadAgent()}>
+          <div class="flex items-center justify-between border-b border-[var(--v2-border-subtle)] px-3 py-2">
+            <SegmentedControl value={pickerMode()} onChange={switchPickerMode}>
+              <SegmentedControlItem value="single">{language.t("lead.mode.single")}</SegmentedControlItem>
+              <SegmentedControlItem value="lead">{language.t("lead.mode.lead")}</SegmentedControlItem>
+            </SegmentedControl>
+          </div>
+        </Show>
+        <Show
+          when={pickerMode() === "single"}
+          fallback={<LeadModelPanel />}
+        >
         {/* Scrolling moves the flyout's row away without a pointer event, which would leave it detached. */}
         {/* While the flyout's menu is highlighted, Escape leaves it instead of closing the dialog. */}
         <div
@@ -1262,6 +1321,7 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
         </div>
         <Show when={chatgptPlan()}>
           <ChatgptPlanFooter />
+        </Show>
         </Show>
       </DialogBody>
       {/* Stays in the dialog while the flyout comes and goes: adding or removing a child of the dialog restyles every row. */}

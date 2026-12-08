@@ -21,10 +21,13 @@ import type { AgentChoices } from "@/providers/models/selection-machine"
 import { useComposerState } from "./persistence"
 import { useConfiguredModel } from "@/providers/models/configured"
 import { useGlobal } from "@/runtime/server/runtime"
+import { useLanguage } from "@/runtime/i18n/language"
+import { getLeadDraft, readSessionLeadState, shortLeadModelLabel } from "@/providers/models/lead-state"
 import { composerModelLabelKey, composerModelLabels, composerProviderName } from "./model-label"
 
 export function createComposerControls(input: { model?: ModelSelection; sessionID?: () => string | undefined } = {}) {
   const local = useLocal()
+  const language = useLanguage()
   const sdk = useWorkspaceLocation()
   const data = useData()
   const providers = useProviders(() => sdk().directory)
@@ -109,12 +112,28 @@ export function createComposerControls(input: { model?: ModelSelection; sessionI
     const selection = input.model ?? local.model
     const key = selection.key()
     const current = selection.current()
+    const agentName = local.agent.current()?.name ?? ""
+    const sessionID = input.sessionID?.()
+
+    const sessionLead = sessionID ? readSessionLeadState(data.session.get(sessionID)?.metadata) : undefined
+
+    const leadModels = sessionLead?.models ?? getLeadDraft().models
+    const unset = language.t("lead.mode.unsetModel")
+
+    const leadSummary =
+      agentName === "lead"
+        ? language.t("lead.mode.summary", {
+            plan: shortLeadModelLabel(leadModels.plan, providers.all(), unset),
+            exec: shortLeadModelLabel(leadModels.exec, providers.all(), unset),
+            review: shortLeadModelLabel(leadModels.review, providers.all(), unset),
+          })
+        : undefined
 
     return {
       agents: {
         available: normalizeAgentList(data.location.agent.list({ directory: sdk().directory }) ?? []),
         options: local.agent.list().map((agent) => agent.name),
-        current: local.agent.current()?.name ?? "",
+        current: agentName,
         visible: local.agent.visible(),
         select: local.agent.set,
       },
@@ -128,6 +147,7 @@ export function createComposerControls(input: { model?: ModelSelection; sessionI
             providers.connected().map((provider) => provider.id),
           ),
         label: key && modelLabels().get(composerModelLabelKey(key.providerID, key.modelID)),
+        leadSummary,
         paid: providers.paid().length > 0,
         badge: modelBadge(current, { free: !!current && isFreeModel(current), info: usage() }),
         // The session's model applies only to its agent, so resolve agents before showing a model.

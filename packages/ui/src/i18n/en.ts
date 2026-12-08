@@ -435,6 +435,13 @@ const source = {
   "ui.question.classic.multiHint": "Select all answers that apply",
   "ui.question.custom.placeholder": "Type your answer…",
   "ui.question.custom.answerPlaceholder": "Type your own answer…",
+
+  "ui.lead.stage.plan": "Plan",
+  "ui.lead.stage.exec": "Exec",
+  "ui.lead.stage.review": "Review",
+  "ui.lead.status.running": "Running",
+  "ui.lead.status.completed": "Completed",
+  "ui.lead.status.failed": "Failed",
 } satisfies Record<string, string>
 
 export type Key = keyof typeof source

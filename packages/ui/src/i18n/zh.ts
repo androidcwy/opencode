@@ -405,4 +405,11 @@ export const dict = {
   "ui.question.singleHint": "选择一个答案",
   "ui.question.classic.multiHint": "选择所有适用的答案",
   "ui.question.custom.answerPlaceholder": "输入你自己的答案…",
+
+  "ui.lead.stage.plan": "Plan",
+  "ui.lead.stage.exec": "Exec",
+  "ui.lead.stage.review": "Review",
+  "ui.lead.status.running": "执行中",
+  "ui.lead.status.completed": "已完成",
+  "ui.lead.status.failed": "失败",
 } satisfies Partial<Record<Keys, string>>
