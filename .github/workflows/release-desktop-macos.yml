@@ -1,0 +1,90 @@
+name: Release macOS Desktop
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version override (defaults to package version)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos-desktop:
+    name: Build & Release macOS Desktop (arm64)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+
+      - name: Install dependencies
+        run: |
+          bun install --frozen-lockfile
+          bun run --cwd packages/core fix-node-pty
+
+      - name: Resolve version
+        id: meta
+        shell: bash
+        run: |
+          if [ -n "${{ inputs.version }}" ]; then
+            ver="${{ inputs.version }}"
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            ver="${GITHUB_REF_NAME#v}"
+          else
+            ver="2.4.6-lead.${GITHUB_RUN_NUMBER}"
+          fi
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+
+      - name: Build CLI (darwin-arm64)
+        env:
+          OPENCODE_CHANNEL: prod
+          OPENCODE_VERSION: ${{ steps.meta.outputs.version }}
+        run: bun run --cwd packages/cli build --single --skip-install
+
+      - name: Build Desktop bundle
+        env:
+          OPENCODE_CHANNEL: prod
+          OPENCODE_VERSION: ${{ steps.meta.outputs.version }}
+        run: bun run --cwd packages/desktop build
+
+      - name: Package macOS DMG & Zip
+        env:
+          OPENCODE_CHANNEL: prod
+          OPENCODE_VERSION: ${{ steps.meta.outputs.version }}
+        working-directory: packages/desktop
+        run: |
+          rm -rf dist
+          bunx electron-builder --mac --arm64 --publish never --config electron-builder.config.ts -c.mac.identity=null
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: opencode-desktop-macos-arm64
+          path: |
+            packages/desktop/dist/*.dmg
+            packages/desktop/dist/*.zip
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            packages/desktop/dist/*.dmg
+            packages/desktop/dist/*.zip
+          generate_release_notes: true
