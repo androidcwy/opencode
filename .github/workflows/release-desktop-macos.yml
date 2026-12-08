@@ -52,19 +52,19 @@ jobs:
 
       - name: Build CLI (darwin-arm64)
         env:
-          OPENCODE_CHANNEL: prod
+          OPENCODE_CHANNEL: latest
           OPENCODE_VERSION: ${{ steps.meta.outputs.version }}
         run: bun run --cwd packages/cli build --single --skip-install
 
       - name: Build Desktop bundle
         env:
-          OPENCODE_CHANNEL: prod
+          OPENCODE_CHANNEL: latest
           OPENCODE_VERSION: ${{ steps.meta.outputs.version }}
         run: bun run --cwd packages/desktop build
 
       - name: Package macOS DMG & Zip
         env:
-          OPENCODE_CHANNEL: prod
+          OPENCODE_CHANNEL: latest
           OPENCODE_VERSION: ${{ steps.meta.outputs.version }}
         working-directory: packages/desktop
         run: |
