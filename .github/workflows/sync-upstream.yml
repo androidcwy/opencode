@@ -1,0 +1,88 @@
+name: Sync Upstream
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_branch:
+        description: "Fork branch to sync with upstream/dev"
+        required: true
+        default: "omniroute-lead-mode"
+        type: string
+      mode:
+        description: "Sync strategy for target branch"
+        required: true
+        default: "rebase"
+        type: choice
+        options:
+          - rebase
+          - merge
+  # 如需定时自动同步（例如每天北京时间 09:00），取消下面注释：
+  # schedule:
+  #   - cron: "0 1 * * *"
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    name: Sync dev & fork branch from upstream
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Fetch upstream
+        run: |
+          git remote add upstream https://github.com/anomalyco/opencode.git
+          git fetch upstream dev
+          git fetch origin dev "${{ inputs.target_branch || 'omniroute-lead-mode' }}"
+
+      - name: Fast-forward dev to upstream/dev
+        run: |
+          git checkout -B dev origin/dev
+          git merge --ff-only upstream/dev
+          git push origin dev
+
+      - name: Sync fork branch
+        id: sync
+        shell: bash
+        run: |
+          TARGET="${{ inputs.target_branch || 'omniroute-lead-mode' }}"
+          MODE="${{ inputs.mode || 'rebase' }}"
+
+          git checkout -B "$TARGET" "origin/$TARGET"
+          BEFORE_SHA="$(git rev-parse --short HEAD)"
+          UPSTREAM_SHA="$(git rev-parse --short upstream/dev)"
+
+          if [ "$MODE" = "rebase" ]; then
+            if ! git rebase upstream/dev; then
+              git rebase --abort || true
+              echo "::error::Rebase onto upstream/dev ($UPSTREAM_SHA) hit conflicts. Please run 'git fetch upstream && git rebase upstream/dev' locally to resolve."
+              exit 1
+            fi
+            AFTER_SHA="$(git rev-parse --short HEAD)"
+            git push --force-with-lease origin "$TARGET"
+          else
+            if ! git merge upstream/dev --no-edit; then
+              git merge --abort || true
+              echo "::error::Merge upstream/dev ($UPSTREAM_SHA) hit conflicts. Please resolve locally."
+              exit 1
+            fi
+            AFTER_SHA="$(git rev-parse --short HEAD)"
+            git push origin "$TARGET"
+          fi
+
+          {
+            echo "### Upstream Sync Summary"
+            echo "- **Upstream**: \`upstream/dev\` (\`$UPSTREAM_SHA\`)"
+            echo "- **Target branch**: \`$TARGET\`"
+            echo "- **Strategy**: \`$MODE\`"
+            echo "- **Commit**: \`$BEFORE_SHA\` → \`$AFTER_SHA\`"
+          } >> "$GITHUB_STEP_SUMMARY"

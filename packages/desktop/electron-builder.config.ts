@@ -51,6 +51,8 @@ const APP_IDS = {
 // whole file instead of `multipart/byteranges`, so every differential download failed and fell back to the full
 // installer. One range per request keeps it differential.
 function updateFeed(feed: "dev" | "beta" | "latest") {
+  if (process.env.OPENCODE_DISABLE_UPDATER === "1") return undefined
+
   return {
     provider: "generic",
     url: `https://opencode.ai/update/api/${feed}/desktop/opencode/`,

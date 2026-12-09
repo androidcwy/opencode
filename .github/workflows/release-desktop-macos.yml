@@ -66,6 +66,7 @@ jobs:
         env:
           OPENCODE_CHANNEL: latest
           OPENCODE_VERSION: ${{ steps.meta.outputs.version }}
+          OPENCODE_DISABLE_UPDATER: "1"
         working-directory: packages/desktop
         run: |
           rm -rf dist

@@ -82,6 +82,18 @@ test.each(channels)("channel identity for $channel", ({ channel, appId, feed }) 
   expect(config.deb?.fpm).not.toContain("--rpm-rpmbuild-define=_build_id_links none")
 })
 
+test("OPENCODE_DISABLE_UPDATER=1 omits publish update feed", () => {
+  const previous = process.env.OPENCODE_DISABLE_UPDATER
+  process.env.OPENCODE_DISABLE_UPDATER = "1"
+
+  try {
+    expect(load("prod").publish).toBeUndefined()
+  } finally {
+    delete process.env.OPENCODE_DISABLE_UPDATER
+    if (previous !== undefined) process.env.OPENCODE_DISABLE_UPDATER = previous
+  }
+})
+
 test.each([
   { channel: "dev", inspect: false },
   { channel: "beta", inspect: true },
