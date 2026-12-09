@@ -1,4 +1,5 @@
 import { RGBA, TextAttributes, type BoxRenderable } from "@opentui/core"
+import type { Permission } from "@opencode/schema/permission"
 import { useTerminalDimensions } from "@opentui/solid"
 import { createMemo, createSignal, Show } from "solid-js"
 import { useTheme } from "../../context/theme"
@@ -9,6 +10,7 @@ export function PromptMetadataRow(props: {
   mode: "normal" | "shell"
   agent?: string
   auto: boolean
+  preset?: Permission.Preset
   model: string
   provider: string
   variant?: string
@@ -24,13 +26,19 @@ export function PromptMetadataRow(props: {
   const dimensions = useTerminalDimensions()
   // The row's own width once laid out: beside the session tabs the prompt is narrower than the terminal.
   const [measured, setMeasured] = createSignal<number>()
+  const badgeText = () => {
+    if (props.preset === "turbo") return "turbo"
+    if (props.preset === "auto" || props.auto) return "auto"
+    if (props.preset === "request-review") return "review"
+    return undefined
+  }
   const layout = createMemo(() => {
     if (props.mode === "shell") return { agent: props.agent ?? "Shell", model: "" }
     return promptMetadataLayout({
       width: measured() ?? Math.max(0, dimensions().width - (dimensions().width < 44 ? 9 : 13)),
       terminalWidth: dimensions().width,
       agent: props.agent ?? "",
-      auto: props.auto,
+      badge: badgeText(),
       model: props.model,
       provider: props.provider,
       variant: props.variant,
@@ -56,8 +64,18 @@ export function PromptMetadataRow(props: {
         <Show when={layout().agent}>
           {(agent) => <text fg={fade(props.highlight, props.agentAlpha)}>{agent()}</text>}
         </Show>
-        <Show when={props.mode === "normal" && layout().auto}>
-          <text fg={fade(theme.text.muted, props.agentAlpha)}>auto</text>
+        <Show when={props.mode === "normal" && layout().badge}>
+          {(badge) => (
+            <text
+              fg={fade(
+                badge() === "turbo" ? theme.text.feedback.warning.base : theme.text.muted,
+                props.agentAlpha,
+              )}
+              attributes={badge() === "turbo" ? TextAttributes.BOLD : undefined}
+            >
+              {badge()}
+            </text>
+          )}
         </Show>
         <Show when={props.mode === "normal" && layout().model}>
           <box flexDirection="row" gap={1} flexGrow={1} flexShrink={1} minWidth={0}>
@@ -121,7 +139,7 @@ function fade(color: RGBA, alpha: number) {
 
 type Layout = {
   agent?: string
-  auto?: boolean
+  badge?: string
   model: string
   provider?: string
   variant?: string
@@ -132,7 +150,7 @@ function promptMetadataLayout(input: {
   width: number
   terminalWidth: number
   agent: string
-  auto?: boolean
+  badge?: string
   model: string
   provider: string
   variant?: string
@@ -143,7 +161,7 @@ function promptMetadataLayout(input: {
   const limit = input.limit
   const selection = { variant: input.variant, limit }
   const candidates: Layout[] = [
-    { agent, auto: input.auto, model: input.model, provider, ...selection },
+    { agent, badge: input.badge, model: input.model, provider, ...selection },
     { agent, model: input.model, provider, ...selection },
     { agent, model: input.model, ...selection },
   ]
@@ -165,7 +183,7 @@ function promptMetadataLayout(input: {
 function text(input: Layout) {
   return [
     ...(input.agent ? [input.agent] : []),
-    ...(input.auto ? ["auto"] : []),
+    ...(input.badge ? [input.badge] : []),
     ...(input.model ? [...(input.agent ? ["·"] : []), input.model] : []),
     ...(input.provider ? [input.provider] : []),
     ...(input.variant ? ["·", input.variant] : []),

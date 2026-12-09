@@ -442,6 +442,23 @@ const source = {
   "ui.lead.status.running": "Running",
   "ui.lead.status.completed": "Completed",
   "ui.lead.status.failed": "Failed",
+  "ui.lead.collapse": "Collapse stage",
+  "ui.lead.expand": "Expand stage",
+  "ui.lead.verdict.approved": "Approved",
+  "ui.lead.verdict.changesRequested": "Changes Requested",
+  "ui.lead.plan.checkpoint": "Plan Checkpoint",
+  "ui.lead.plan.version": "v{{version}}",
+  "ui.lead.plan.diffToggle": "Compare v{{prev}} ↔ v{{curr}}",
+  "ui.lead.plan.hideDiff": "Hide Diff",
+  "ui.lead.plan.affectedFiles": "Affected Files",
+  "ui.lead.plan.confirmExec": "Confirm & Execute",
+  "ui.lead.plan.requestChanges": "Request Changes",
+  "ui.lead.plan.revisePlaceholder": "Describe adjustments for the plan...",
+  "ui.lead.plan.submitRevision": "Submit Revision",
+  "ui.lead.review.issues": "Review Issues ({{selected}}/{{total}})",
+  "ui.lead.review.fixSelected": "Fix Selected ({{count}})",
+  "ui.lead.review.acceptComplete": "Accept & Complete",
+  "ui.lead.review.backToPlan": "Back to Plan",
 } satisfies Record<string, string>
 
 export type Key = keyof typeof source

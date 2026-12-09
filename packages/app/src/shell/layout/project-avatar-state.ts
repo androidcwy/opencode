@@ -4,6 +4,8 @@ import { useGlobal, useServerCtx, type ServerCtx } from "@/runtime/server/runtim
 import { sessionPermissionRequest, sessionFormRequest } from "@/session/requests/session-request-tree"
 import { needsUser } from "@/session/requests/auto-approve-machine"
 import { ServerConnection } from "@/runtime/server/registry"
+import { readSessionLeadState } from "@/providers/models/lead-state"
+import { shouldAutoApproveSessionRequest } from "@/composer/permission-preset"
 import { projectSettingsKey, useSettings } from "@/settings/model"
 import { useTabs } from "@/shell/tabs/tabs"
 
@@ -63,7 +65,11 @@ export function sessionRequests(ctx: ServerCtx, sessionId: string, root: boolean
 
   return {
     permission: sessionPermissionRequest(sessions, data.session.permission.list, sessionId, (item) =>
-      needsUser(ctx.autoApprove.state(item.id), autoApprove && item.metadata?.required !== true),
+      needsUser(
+        ctx.autoApprove.state(item.id),
+        shouldAutoApproveSessionRequest(data.session.get(item.sessionID), autoApprove) &&
+          item.metadata?.required !== true,
+      ),
     ),
     form: sessionFormRequest(sessions, data.session.form.list, sessionId),
   }
@@ -88,10 +94,16 @@ export function sessionStatus(
   return "idle"
 }
 
+function leadNeedsAttention(session: SessionInfo | undefined) {
+  const status = readSessionLeadState(session?.metadata)?.status
+
+  return status === "awaiting_plan_confirm" || status === "awaiting_review_action"
+}
+
 function attention(ctx: ServerCtx, sessionId: string, root: boolean, autoApprove: boolean) {
   const requests = sessionRequests(ctx, sessionId, root, autoApprove)
 
-  return !!requests.permission || !!requests.form
+  return !!requests.permission || !!requests.form || leadNeedsAttention(ctx.data.session.get(sessionId))
 }
 
 // A root runs while any session in its family is busy.

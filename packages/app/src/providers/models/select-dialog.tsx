@@ -574,7 +574,7 @@ function ChatgptPlanFooter() {
   )
 }
 
-export function DialogSelectModel(props: { provider?: string; model?: ModelState }) {
+export function DialogSelectModel(props: { provider?: string; model?: ModelState; initialMode?: "single" | "lead" }) {
   const dialog = useDialog()
   const language = useLanguage()
   const local = useLocal()
@@ -584,7 +584,7 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
   const hasLeadAgent = createMemo(() => local.agent.list().some((agent) => agent.name === "lead"))
 
   const [pickerMode, setPickerMode] = createSignal<"single" | "lead">(
-    local.agent.current()?.name === "lead" ? "lead" : "single",
+    props.initialMode ?? (local.agent.current()?.name === "lead" ? "lead" : "single"),
   )
 
   const switchPickerMode = (next: string | null) => {
@@ -592,29 +592,29 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
 
     setPickerMode(next)
 
-    if (next === "lead") {
-      local.agent.set("lead")
-
-      if (params.id) {
-        void serverSdk.api.experimental.lead
-          .action({ sessionID: params.id, payload: { type: "update_state", enable: true } })
-          .catch(() => undefined)
-      }
-
-      return
-    }
-
-    if (local.agent.current()?.name === "lead") {
+    if (next === "single" && local.agent.current()?.name === "lead") {
       const fallbackAgent = local.agent.list().find((agent) => agent.name !== "lead")?.name
 
       if (fallbackAgent) local.agent.set(fallbackAgent)
+
+      if (params.id) {
+        void serverSdk.api.experimental.lead
+          .action({ sessionID: params.id, payload: { type: "update_state", enable: false } })
+          .catch(() => undefined)
+      }
     }
+  }
+
+  const activateLeadMode = () => {
+    local.agent.set("lead")
 
     if (params.id) {
       void serverSdk.api.experimental.lead
-        .action({ sessionID: params.id, payload: { type: "update_state", enable: false } })
+        .action({ sessionID: params.id, payload: { type: "update_state", enable: true } })
         .catch(() => undefined)
     }
+
+    dialog.close()
   }
 
   const location = useWorkspaceLocation()
@@ -1225,7 +1225,7 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
         </Show>
         <Show
           when={pickerMode() === "single"}
-          fallback={<LeadModelPanel />}
+          fallback={<LeadModelPanel onActivateLead={activateLeadMode} />}
         >
         {/* Scrolling moves the flyout's row away without a pointer event, which would leave it detached. */}
         {/* While the flyout's menu is highlighted, Escape leaves it instead of closing the dialog. */}

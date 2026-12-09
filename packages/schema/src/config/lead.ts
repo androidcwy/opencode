@@ -1,6 +1,7 @@
 export * as ConfigLead from "./lead.js"
 
 import { Schema } from "effect"
+import { Lead } from "../lead.js"
 import { NonNegativeInt, optional } from "../schema.js"
 import { ConfigModel } from "./model.js"
 
@@ -30,5 +31,14 @@ export class Info extends Schema.Class<Info>("Config.Lead")({
   }),
   auto_mode: Schema.Boolean.pipe(optional).annotate({
     description: "Whether Lead mode runs Plan -> Exec -> Review automatically without pausing after Plan",
+  }),
+  preset: Lead.FlowPreset.pipe(optional).annotate({
+    description: "Default stage preset for Lead mode: standard, fast (skip review), or direct (skip plan)",
+  }),
+  verify_commands: Schema.Array(Schema.String).pipe(optional).annotate({
+    description: "Additional read-only verification shell command patterns allowed during Lead Review",
+  }),
+  allow_plan_subagents: Schema.Boolean.pipe(optional).annotate({
+    description: "Whether Lead Plan may invoke read-only explore subagents (default: true)",
   }),
 }) {}

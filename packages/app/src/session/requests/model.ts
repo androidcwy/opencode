@@ -23,6 +23,7 @@ import { createSessionBackground, mergeJobList } from "@/session/requests/backgr
 import { createSteerBackground } from "@/session/requests/steer-background"
 import { useData, useServer } from "@/runtime/server/current"
 import { needsUser } from "./auto-approve-machine"
+import { shouldAutoApproveSessionRequest } from "@/composer/permission-preset"
 import {
   INITIAL_PERMISSION_REPLY_STATE,
   isPermissionReplied,
@@ -151,9 +152,14 @@ export function createSessionRequestModel() {
       data.session.list(),
       data.session.permission.list,
       id,
-      (item) =>
-        needsUser(autoApprove.state(item.id), enabled && item.metadata?.required !== true) &&
-        !isPermissionReplied(replyState(item.id)),
+      (item) => {
+        const auto = shouldAutoApproveSessionRequest(data.session.get(item.sessionID), enabled)
+
+        return (
+          needsUser(autoApprove.state(item.id), auto && item.metadata?.required !== true) &&
+          !isPermissionReplied(replyState(item.id))
+        )
+      },
       shown?.id,
     )
   })

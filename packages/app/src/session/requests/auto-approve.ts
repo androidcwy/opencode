@@ -1,11 +1,12 @@
 import { createEffect, onCleanup, untrack } from "solid-js"
 import { createStore, produce } from "solid-js/store"
-import type { PermissionRequest } from "@opencode/client/promise"
+import type { PermissionRequest, SessionInfo } from "@opencode/client/promise"
 import type { Data } from "@opencode/client/solid"
 import { abort } from "@opencode/util/abort"
 import { uuid } from "@opencode/util/uuid"
 import type { ServerSDK } from "@/runtime/server/client"
 import { projectSettingsKey, useSettings } from "@/settings/model"
+import { shouldAutoApproveSessionRequest } from "@/composer/permission-preset"
 import {
   INITIAL_AUTO_APPROVE_STATE,
   INITIAL_AUTO_APPROVE_SWEEP_STATE,
@@ -26,8 +27,8 @@ export function createPermissionAutoApprover(input: { sdk: ServerSDK; data: Data
   const permissions = useSettings().permissions
   const enabled = () => permissions.autoApprovesOnServer(input.sdk.scope)
 
-  const covers = (projectID: string | undefined) =>
-    permissions.autoApproves(projectSettingsKey(input.sdk.scope, projectID))
+  const covers = (projectID: string | undefined, session?: { readonly metadata?: SessionInfo["metadata"] }) =>
+    shouldAutoApproveSessionRequest(session, permissions.autoApproves(projectSettingsKey(input.sdk.scope, projectID)))
 
   // Requests in the initial `pending` state have no entry.
   const [requests, setRequests] = createStore<Record<string, AutoApproveState | undefined>>({})
@@ -255,17 +256,23 @@ export function createPermissionAutoApprover(input: { sdk: ServerSDK; data: Data
   function consider(permission: PermissionRequest, signal: AbortSignal) {
     if (permission.metadata?.required === true) return
 
-    if (covers(undefined) || input.data.session.get(permission.sessionID)) return approve(permission)
+    const session = input.data.session.get(permission.sessionID)
+
+    if (session) return approve(permission, session.projectID, session)
     void input.sdk.api.session
       .get({ sessionID: permission.sessionID }, { signal })
-      .then((session) => {
-        if (!signal.aborted) approve(permission, session.projectID)
+      .then((loaded) => {
+        if (!signal.aborted) approve(permission, loaded.projectID, loaded)
       })
       .catch(() => undefined)
   }
 
-  function approve(permission: PermissionRequest, projectID = input.data.session.get(permission.sessionID)?.projectID) {
-    if (permission.metadata?.required === true || !covers(projectID)) return
+  function approve(
+    permission: PermissionRequest,
+    projectID = input.data.session.get(permission.sessionID)?.projectID,
+    session = input.data.session.get(permission.sessionID),
+  ) {
+    if (permission.metadata?.required === true || !covers(projectID, session)) return
     dispatch(permission.id, { type: "approve", sessionID: permission.sessionID, projectID, runId: uuid() })
   }
 

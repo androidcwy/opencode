@@ -19,6 +19,7 @@ import { useServerSDK } from "@/runtime/server/client"
 import { readLocalImage } from "@/runtime/server/image"
 import { showToast } from "@/shell/notifications/toast"
 import { formatServerError } from "@/runtime/server/errors"
+import { Permission } from "@opencode/schema/permission"
 import { Skill } from "@opencode/schema/skill"
 import { Session } from "@opencode/schema/session"
 import { abort } from "@opencode/util/abort"
@@ -72,6 +73,7 @@ function sameAttachmentMentions(a: readonly AttachmentMentionPart[], b: readonly
 
 export type ComposerModel = ComposerEditorModel & {
   readonly model: ComposerControls["model"]
+  readonly permission?: ComposerControls["permission"]
 }
 
 const sendFailedTitle = {
@@ -682,6 +684,7 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
   })
 
   Object.defineProperty(controller, "model", { get: () => adapter.controls().model })
+  Object.defineProperty(controller, "permission", { get: () => adapter.controls().permission })
 
   command.register("composer-editor", () => [
     {
@@ -699,6 +702,21 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
       category: language.t("command.category.session"),
       keybind: "mod+shift+x",
       onSelect: () => void controller.dispatch({ type: mode() === "normal" ? "mode.shell" : "mode.normal" }),
+    },
+    {
+      id: "permissions.preset.cycle",
+      title: language.t("permission.preset.title"),
+      category: language.t("command.category.session"),
+      disabled: !adapter.controls().permission,
+      onSelect: () => {
+        const permission = adapter.controls().permission
+
+        if (!permission) return
+        const index = Permission.PRESETS.indexOf(permission.current)
+        const next = Permission.PRESETS[(index + 1) % Permission.PRESETS.length] ?? "request-review"
+
+        permission.select(next)
+      },
     },
     {
       id: "prompt.mode.shell",

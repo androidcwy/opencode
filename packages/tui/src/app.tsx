@@ -77,6 +77,7 @@ import { claim } from "./util/highlights"
 import { DialogThemeList } from "./component/dialog-theme-list"
 import { DialogHelp } from "./ui/dialog-help"
 import { DialogAgent } from "./component/dialog-agent"
+import { DialogPermissionPreset } from "./component/dialog-permission-preset"
 import { DialogSessionList } from "./component/dialog-session-list"
 import { DialogOpen, DialogOpenKey, moveOpenSession } from "./component/dialog-open"
 import { SessionTabs } from "./component/session-tabs"
@@ -981,6 +982,15 @@ function App() {
         slash: { name: "agents" },
         run: () => {
           dialog.replace(() => <DialogAgent />)
+        },
+      },
+      {
+        name: "session.permission.preset",
+        title: "Session permission preset",
+        category: "Session",
+        slash: { name: "permissions" },
+        run: () => {
+          dialog.replace(() => <DialogPermissionPreset />)
         },
       },
       {

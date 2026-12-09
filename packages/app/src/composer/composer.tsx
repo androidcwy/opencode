@@ -1,11 +1,13 @@
-import { Show, createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js"
+import { For, Show, createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js"
 import { makeEventListener } from "@solid-primitives/event-listener"
 import { createMediaQuery } from "@solid-primitives/media"
+import { Permission } from "@opencode/schema/permission"
 import { Badge } from "@opencode/ui/badge"
 import { Button } from "@opencode/ui/button"
 import { useDialog } from "@opencode/ui/context/dialog"
-import { Icon } from "@opencode/ui/icon"
+import { Icon, type IconProps } from "@opencode/ui/icon"
 import { Keybind } from "@opencode/ui/keybind"
+import { Menu } from "@opencode/ui/menu"
 import { Slash } from "@opencode/ui/slash"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { ComposerEditor } from "./editor/editor"
@@ -81,7 +83,8 @@ export function Composer(props: {
             preview={!!props.model.model.preview}
             paid={props.model.model.paid}
             badge={(props.model.model.preview ?? props.model.model).badge}
-            title={language.t("command.model.choose")}
+            leadDots={props.model.model.leadDots}
+            title={props.model.model.leadDetails ?? language.t("command.model.choose")}
             keybind={command.keybindParts("model.choose")}
             model={props.model.model.selection}
             label={modelLabel()}
@@ -89,8 +92,151 @@ export function Composer(props: {
             onUnpaidClick={() => dialog.show(() => <DialogSelectModelUnpaid model={props.model.model.selection} />)}
           />
         }
+        permissionControl={
+          <Show when={props.model.permission}>
+            {(permission) => <ComposerPermissionControl permission={permission()} />}
+          </Show>
+        }
       />
     </div>
+  )
+}
+
+const PERMISSION_PRESET_KEYS: Record<
+  Permission.Preset,
+  {
+    readonly icon: IconProps["name"]
+    readonly label: "permission.preset.requestReview.label" | "permission.preset.auto.label" | "permission.preset.turbo.label"
+    readonly short: "permission.preset.requestReview.short" | "permission.preset.auto.short" | "permission.preset.turbo.short"
+    readonly description:
+      | "permission.preset.requestReview.description"
+      | "permission.preset.auto.description"
+      | "permission.preset.turbo.description"
+  }
+> = {
+  "request-review": {
+    icon: "shield",
+    label: "permission.preset.requestReview.label",
+    short: "permission.preset.requestReview.short",
+    description: "permission.preset.requestReview.description",
+  },
+  auto: {
+    icon: "sliders",
+    label: "permission.preset.auto.label",
+    short: "permission.preset.auto.short",
+    description: "permission.preset.auto.description",
+  },
+  turbo: {
+    icon: "warning",
+    label: "permission.preset.turbo.label",
+    short: "permission.preset.turbo.short",
+    description: "permission.preset.turbo.description",
+  },
+}
+
+function ComposerPermissionControl(props: { permission: NonNullable<ComposerModel["permission"]> }) {
+  const mobile = createMediaQuery("(max-width: 767px)")
+  const command = useCommand()
+  const language = useLanguage()
+
+  const meta = () => PERMISSION_PRESET_KEYS[props.permission.current]
+
+  return (
+    <Tooltip
+      inactive={mobile()}
+      placement="top"
+      value={
+        <>
+          <div class="flex flex-col gap-0.5 max-w-[260px]">
+            <span class="font-medium">
+              {language.t("permission.preset.title")} · {language.t(meta().label)}
+            </span>
+            <span class="text-v2-text-text-muted">{language.t(meta().description)}</span>
+          </div>
+          <Keybind keys={command.keybindParts("permissions.preset.cycle")} variant="neutral" />
+        </>
+      }
+    >
+      <Menu gutter={6} modal={false} placement="top-start">
+        <Menu.Trigger
+          as={Button}
+          data-action="composer-permission-preset"
+          data-preset={props.permission.current}
+          variant="ghost-muted"
+          size="normal"
+          class="shrink-0 justify-start ![font-weight:440]"
+          classList={{
+            "text-v2-state-fg-warning": props.permission.current === "turbo",
+            "text-v2-text-text-base": props.permission.current === "auto",
+          }}
+          style={{ height: "28px" }}
+          aria-label={language.t("permission.preset.title")}
+        >
+          <Icon
+            name={meta().icon}
+            size="small"
+            class={props.permission.current === "turbo" ? "text-v2-state-fg-warning shrink-0" : "shrink-0 opacity-75"}
+          />
+          <span class="truncate leading-5">{language.t(meta().short)}</span>
+          <span class="-ms-0.5 -me-1 flex shrink-0">
+            <Icon name="chevron-down" />
+          </span>
+        </Menu.Trigger>
+        <Menu.Portal>
+          <Menu.Content class="w-[340px] max-w-[90vw]">
+            <Menu.RadioGroup
+              value={props.permission.current}
+              onChange={(value) => {
+                if (Permission.isPreset(value)) props.permission.select(value)
+              }}
+            >
+              <For each={Permission.PRESETS}>
+                {(preset) => {
+                  const info = PERMISSION_PRESET_KEYS[preset]
+
+                  return (
+                    <Menu.RadioItem
+                      value={preset}
+                      closeOnSelect
+                      style={{ height: "auto", "align-items": "flex-start", "padding-top": "8px", "padding-bottom": "8px" }}
+                      class="[&_[data-slot=menu-v2-item-content]]:!items-start [&_[data-slot=menu-v2-item-indicator]]:!mt-0.5"
+                    >
+                      <Icon
+                        name={info.icon}
+                        size="small"
+                        class={`mt-0.5 shrink-0 ${preset === "turbo" ? "text-v2-state-fg-warning" : "text-v2-text-text-muted"}`}
+                      />
+                      <div class="flex min-w-0 flex-1 flex-col gap-1 pe-2">
+                        <div class="flex items-center gap-1.5 leading-4">
+                          <span class="text-12-medium text-v2-text-text-strong">{language.t(info.label)}</span>
+                          <Show when={preset === props.permission.defaultPreset}>
+                            <Badge variant="neutral">{language.t("permission.preset.defaultBadge")}</Badge>
+                          </Show>
+                        </div>
+                        <span class="whitespace-normal text-11-regular leading-4 text-v2-text-text-muted">
+                          {language.t(info.description)}
+                        </span>
+                      </div>
+                    </Menu.RadioItem>
+                  )
+                }}
+              </For>
+            </Menu.RadioGroup>
+            <Show when={props.permission.leadReadOnlyStage}>
+              <Menu.Separator />
+              <div class="px-2.5 py-1.5 text-11-regular text-v2-text-text-muted">
+                {language.t("permission.preset.leadReadOnlyNote")}
+              </div>
+            </Show>
+            <Menu.Separator />
+            <Menu.Item onSelect={() => command.trigger("settings.open")}>
+              <Icon name="settings-gear" size="small" class="shrink-0 text-v2-text-text-muted" />
+              {language.t("permission.preset.settings")}
+            </Menu.Item>
+          </Menu.Content>
+        </Menu.Portal>
+      </Menu>
+    </Tooltip>
   )
 }
 
@@ -99,6 +245,7 @@ function ComposerModelControl(props: {
   preview: boolean
   paid: boolean
   badge?: ModelBadge
+  leadDots?: { plan: boolean; exec: boolean; review: boolean }
   title: string
   keybind: string[]
   model: ComposerModel["model"]["selection"]
@@ -180,6 +327,24 @@ function ComposerModelControl(props: {
 
   const content = () => (
     <>
+      <Show when={props.leadDots}>
+        {(dots) => (
+          <span class="flex shrink-0 items-center gap-0.5 pr-0.5" aria-hidden="true">
+            <span
+              class="size-1.5 rounded-full"
+              classList={{ "bg-current": dots().plan, "bg-current opacity-25": !dots().plan }}
+            />
+            <span
+              class="size-1.5 rounded-full"
+              classList={{ "bg-current": dots().exec, "bg-current opacity-25": !dots().exec }}
+            />
+            <span
+              class="size-1.5 rounded-full"
+              classList={{ "bg-current": dots().review, "bg-current opacity-25": !dots().review }}
+            />
+          </span>
+        )}
+      </Show>
       <span class="flex min-w-0 whitespace-nowrap leading-4">
         <Show when={props.label.provider}>
           {(name) => (

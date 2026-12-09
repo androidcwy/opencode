@@ -86,6 +86,23 @@ export type McpAppSource = {
   version: string
 }
 
+export type LeadSessionContext = {
+  state: () =>
+    | {
+        status: string
+        currentStage?: "plan" | "exec" | "review"
+        previousPlanText?: string
+        planVersion?: number
+        stageMessageIDs?: { plan?: string; exec?: string; review?: string }
+      }
+    | undefined
+  confirmPlan?: () => void
+  revisePlan?: (feedback: string) => void
+  sendBackExec?: (feedback?: string) => void
+  acceptReview?: () => void
+  backToPlan?: () => void
+}
+
 export const {
   use: useData,
   provider: DataProvider,
@@ -109,6 +126,7 @@ export const {
     onSessionHref?: SessionHrefFn
     /** Resolved feature flags of the session's location, from the server's experimental flag endpoint. */
     flags?: Readonly<Record<string, boolean>>
+    lead?: LeadSessionContext
   }) => {
     return {
       get store() {
@@ -125,6 +143,9 @@ export const {
       },
       get flags() {
         return props.flags
+      },
+      get lead() {
+        return props.lead
       },
       /** Whether the server reports `key` on for the session's location; off when unknown. */
       flag(key: string) {

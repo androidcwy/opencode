@@ -2952,12 +2952,21 @@ export type ExperimentalLeadActionInput = {
   readonly sessionID: Session.ID
   readonly payload:
     | { readonly type: "confirm_plan" }
+    | { readonly type: "revise_plan"; readonly feedback: string }
     | { readonly type: "send_back_exec"; readonly feedback?: string | undefined }
-    | { readonly type: "retry_stage"; readonly model?: Model.Ref | undefined }
+    | { readonly type: "accept_review" }
+    | { readonly type: "back_to_plan"; readonly feedback?: string | undefined }
+    | { readonly type: "resume"; readonly feedback?: string | undefined }
+    | {
+        readonly type: "retry_stage"
+        readonly model?: Model.Ref | undefined
+        readonly stage?: ("plan" | "exec" | "review") | undefined
+      }
     | { readonly type: "stop" }
     | {
         readonly type: "update_state"
         readonly autoMode?: boolean | undefined
+        readonly preset?: ("standard" | "fast" | "direct") | undefined
         readonly enable?: boolean | undefined
         readonly models?:
           | {
@@ -2971,6 +2980,7 @@ export type ExperimentalLeadActionInput = {
 export type ExperimentalLeadActionOutput = {
   readonly enabled: boolean
   readonly autoMode: boolean
+  readonly preset?: ("standard" | "fast" | "direct") | undefined
   readonly models: {
     readonly plan?: Model.Ref | undefined
     readonly exec?: Model.Ref | undefined
@@ -2991,10 +3001,33 @@ export type ExperimentalLeadActionOutput = {
   readonly error?: string | undefined
   readonly userGoal?: string | undefined
   readonly planText?: string | undefined
+  readonly previousPlanText?: string | undefined
+  readonly planVersion?: number | undefined
   readonly reviewText?: string | undefined
   readonly reviewVerdict?: ("APPROVED" | "CHANGES_REQUESTED") | undefined
   readonly retryCount: number
   readonly maxRetries: number
+  readonly stageStartedAt?: number | undefined
+  readonly stageHistory?:
+    | ReadonlyArray<{
+        readonly stage: "plan" | "exec" | "review"
+        readonly status: "completed" | "failed" | "stopped" | "skipped"
+        readonly model?: Model.Ref | undefined
+        readonly startedAt?: number | undefined
+        readonly completedAt?: number | undefined
+        readonly durationMs?: number | undefined
+        readonly cost?: number | undefined
+        readonly tokens?: { readonly input: number; readonly output: number; readonly reasoning: number } | undefined
+        readonly messageID?: string | undefined
+        readonly verdict?: ("APPROVED" | "CHANGES_REQUESTED") | undefined
+        readonly error?: string | undefined
+        readonly retry?: number | undefined
+      }>
+    | undefined
+  readonly stageMessageIDs?:
+    | { readonly plan?: string | undefined; readonly exec?: string | undefined; readonly review?: string | undefined }
+    | undefined
+  readonly skippedStages?: ReadonlyArray<"plan" | "exec" | "review"> | undefined
 }
 export type ExperimentalLeadActionOperation<E = never> = (
   input: ExperimentalLeadActionInput,
@@ -3345,6 +3378,7 @@ export interface ConfigApi<E = never> {
 }
 
 export type ExperimentalConfigUpdateInput = {
+  readonly scope?: "global" | "project" | undefined
   readonly shell?: string | null | undefined
   readonly agents?: { readonly title?: { readonly model?: string | null | undefined } | undefined } | undefined
   readonly experimental?: { readonly mcp_apps?: boolean | null | undefined } | undefined
@@ -3381,6 +3415,9 @@ export type ExperimentalConfigUpdateInput = {
           | undefined
         readonly max_retries?: number | null | undefined
         readonly auto_mode?: boolean | null | undefined
+        readonly preset?: ("standard" | "fast" | "direct") | null | undefined
+        readonly verify_commands?: ReadonlyArray<string> | null | undefined
+        readonly allow_plan_subagents?: boolean | null | undefined
       }
     | undefined
 }

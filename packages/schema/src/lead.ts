@@ -25,6 +25,43 @@ export const ReviewVerdict = Schema.Literals(["APPROVED", "CHANGES_REQUESTED"]).
 })
 export type ReviewVerdict = typeof ReviewVerdict.Type
 
+export const FlowPreset = Schema.Literals(["standard", "fast", "direct"]).annotate({
+  identifier: "Lead.FlowPreset",
+})
+export type FlowPreset = typeof FlowPreset.Type
+
+export const StageRecordStatus = Schema.Literals(["completed", "failed", "stopped", "skipped"]).annotate({
+  identifier: "Lead.StageRecordStatus",
+})
+export type StageRecordStatus = typeof StageRecordStatus.Type
+
+export const StageRecord = Schema.Struct({
+  stage: Stage,
+  status: StageRecordStatus,
+  model: Model.Ref.pipe(optional),
+  startedAt: Schema.Finite.pipe(optional),
+  completedAt: Schema.Finite.pipe(optional),
+  durationMs: NonNegativeInt.pipe(optional),
+  cost: Schema.Finite.pipe(optional),
+  tokens: Schema.Struct({
+    input: NonNegativeInt,
+    output: NonNegativeInt,
+    reasoning: NonNegativeInt,
+  }).pipe(optional),
+  messageID: Schema.String.pipe(optional),
+  verdict: ReviewVerdict.pipe(optional),
+  error: Schema.String.pipe(optional),
+  retry: NonNegativeInt.pipe(optional),
+}).annotate({ identifier: "Lead.StageRecord" })
+export type StageRecord = typeof StageRecord.Type
+
+export const StageMessageIDs = Schema.Struct({
+  plan: Schema.String.pipe(optional),
+  exec: Schema.String.pipe(optional),
+  review: Schema.String.pipe(optional),
+}).annotate({ identifier: "Lead.StageMessageIDs" })
+export type StageMessageIDs = typeof StageMessageIDs.Type
+
 export const StageModels = Schema.Struct({
   plan: Model.Ref.pipe(optional),
   exec: Model.Ref.pipe(optional),
@@ -42,6 +79,7 @@ export type StagePrompts = typeof StagePrompts.Type
 export const SessionState = Schema.Struct({
   enabled: Schema.Boolean,
   autoMode: Schema.Boolean,
+  preset: FlowPreset.pipe(optional),
   models: StageModels,
   status: Status,
   currentStage: Stage.pipe(optional),
@@ -49,10 +87,16 @@ export const SessionState = Schema.Struct({
   error: Schema.String.pipe(optional),
   userGoal: Schema.String.pipe(optional),
   planText: Schema.String.pipe(optional),
+  previousPlanText: Schema.String.pipe(optional),
+  planVersion: NonNegativeInt.pipe(optional),
   reviewText: Schema.String.pipe(optional),
   reviewVerdict: ReviewVerdict.pipe(optional),
   retryCount: NonNegativeInt,
   maxRetries: NonNegativeInt,
+  stageStartedAt: Schema.Finite.pipe(optional),
+  stageHistory: Schema.Array(StageRecord).pipe(optional),
+  stageMessageIDs: StageMessageIDs.pipe(optional),
+  skippedStages: Schema.Array(Stage).pipe(optional),
 }).annotate({ identifier: "Lead.SessionState" })
 export type SessionState = typeof SessionState.Type
 

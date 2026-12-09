@@ -485,6 +485,8 @@ export type OmniRouteRefreshResult = {
   error?: string | undefined
 }
 
+export type LeadFlowPreset = "standard" | "fast" | "direct"
+
 export type LeadStatus =
   | "idle"
   | "running_plan"
@@ -499,6 +501,10 @@ export type LeadStatus =
 export type LeadStage = "plan" | "exec" | "review"
 
 export type LeadReviewVerdict = "APPROVED" | "CHANGES_REQUESTED"
+
+export type LeadStageRecordStatus = "completed" | "failed" | "stopped" | "skipped"
+
+export type LeadStageMessageIDs = { plan?: string; exec?: string; review?: string }
 
 export type ReferenceGitSource = { type: "git"; repository: string; branch?: string }
 
@@ -1390,6 +1396,21 @@ export type SessionContextUsageWindow = {
 }
 
 export type LeadStageModels = { plan?: ModelRef; exec?: ModelRef; review?: ModelRef }
+
+export type LeadStageRecord = {
+  stage: LeadStage
+  status: LeadStageRecordStatus
+  model?: ModelRef
+  startedAt?: number
+  completedAt?: number
+  durationMs?: number
+  cost?: number
+  tokens?: { input: number; output: number; reasoning: number }
+  messageID?: string
+  verdict?: LeadReviewVerdict
+  error?: string
+  retry?: number
+}
 
 export type ProviderSettings = {
   timeout?: number | false
@@ -2767,6 +2788,7 @@ export type SessionStatsInfo = {
 export type LeadSessionState = {
   enabled: boolean
   autoMode: boolean
+  preset?: LeadFlowPreset
   models: LeadStageModels
   status: LeadStatus
   currentStage?: LeadStage
@@ -2774,10 +2796,16 @@ export type LeadSessionState = {
   error?: string
   userGoal?: string
   planText?: string
+  previousPlanText?: string
+  planVersion?: number
   reviewText?: string
   reviewVerdict?: LeadReviewVerdict
   retryCount: number
   maxRetries: number
+  stageStartedAt?: number
+  stageHistory?: Array<LeadStageRecord>
+  stageMessageIDs?: LeadStageMessageIDs
+  skippedStages?: Array<LeadStage>
 }
 
 export type ProviderRequest = {
@@ -3061,7 +3089,15 @@ export type ConfigEntry =
             }
           }
         }
-        lead?: { models?: ConfigLeadModels; prompts?: ConfigLeadPrompts; max_retries?: number; auto_mode?: boolean }
+        lead?: {
+          models?: ConfigLeadModels
+          prompts?: ConfigLeadPrompts
+          max_retries?: number
+          auto_mode?: boolean
+          preset?: LeadFlowPreset
+          verify_commands?: Array<string>
+          allow_plan_subagents?: boolean
+        }
         experimental?: {
           portable_shell_scanner?: boolean
           codemode_vm?: boolean
@@ -5561,15 +5597,21 @@ export type ExperimentalLeadActionInput = {
   readonly sessionID: string
   readonly payload:
     | { readonly type: "confirm_plan" }
+    | { readonly type: "revise_plan"; readonly feedback: string }
     | { readonly type: "send_back_exec"; readonly feedback?: string | null }
+    | { readonly type: "accept_review" }
+    | { readonly type: "back_to_plan"; readonly feedback?: string | null }
+    | { readonly type: "resume"; readonly feedback?: string | null }
     | {
         readonly type: "retry_stage"
         readonly model?: { readonly id: string; readonly providerID: string; readonly variant?: string } | null
+        readonly stage?: ("plan" | "exec" | "review") | null
       }
     | { readonly type: "stop" }
     | {
         readonly type: "update_state"
         readonly autoMode?: boolean | null
+        readonly preset?: ("standard" | "fast" | "direct") | null
         readonly enable?: boolean | null
         readonly models?: {
           readonly plan?: { readonly id: string; readonly providerID: string; readonly variant?: string } | null | null
@@ -5739,6 +5781,7 @@ export type ConfigGetOutput = Array<ConfigEntry>
 export type ConfigShellsOutput = Array<ConfigShellOption>
 
 export type ExperimentalConfigUpdateInput = {
+  readonly scope?: "global" | "project" | undefined
   readonly shell?: string | null | undefined
   readonly agents?: { readonly title?: { readonly model?: string | null } } | undefined
   readonly experimental?: { readonly mcp_apps?: boolean | null } | undefined
@@ -5767,6 +5810,9 @@ export type ExperimentalConfigUpdateInput = {
         }
         readonly max_retries?: number | null
         readonly auto_mode?: boolean | null
+        readonly preset?: ("standard" | "fast" | "direct") | null
+        readonly verify_commands?: ReadonlyArray<string> | null
+        readonly allow_plan_subagents?: boolean | null
       }
     | undefined
 }

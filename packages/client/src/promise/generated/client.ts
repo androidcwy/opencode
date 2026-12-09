@@ -2358,6 +2358,7 @@ export function make(options: ClientOptions) {
               method: "PATCH",
               path: `/api/experimental/config`,
               body: {
+                scope: input?.["scope"],
                 shell: input?.["shell"],
                 agents: input?.["agents"],
                 experimental: input?.["experimental"],

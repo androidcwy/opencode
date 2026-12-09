@@ -87,6 +87,10 @@ export const useComposerCommands = (input: { model?: ModelSelection } = {}) => {
     void dialog.show(() => <DialogSelectModel model={model} />)
   }
 
+  const configureLead = () => {
+    void dialog.show(() => <DialogSelectModel model={model} initialMode="lead" />)
+  }
+
   const viewUsage = async () => {
     const { DialogUsage } = await import("@/usage/dialog")
     const current = model.current()
@@ -142,6 +146,14 @@ export const useComposerCommands = (input: { model?: ModelSelection } = {}) => {
       description: language.t("command.config.reload.description"),
       slash: "reload",
       onSelect: () => reloadConfig({ type: "reload.requested" }),
+    }),
+    agentCommand({
+      id: "lead.configure",
+      title: language.t("lead.mode.command.configure"),
+      description: language.t("lead.mode.command.configureDescription"),
+      slash: "lead",
+      disabled: !local.agent.list().some((agent) => agent.name === "lead"),
+      onSelect: configureLead,
     }),
     agentCommand({
       id: "agent.cycle",

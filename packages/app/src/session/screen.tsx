@@ -468,6 +468,7 @@ function SessionScreenContent(props: {
               screen={props.screen}
               model={model}
               suggestionBoundary={timeline.visible}
+              onRevealMessage={timeline.actions.revealMessage}
             />
           )}
         </Show>

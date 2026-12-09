@@ -20,17 +20,27 @@ export const Status = LeadSchema.Status
 export type Status = LeadSchema.Status
 export const ReviewVerdict = LeadSchema.ReviewVerdict
 export type ReviewVerdict = LeadSchema.ReviewVerdict
+export const FlowPreset = LeadSchema.FlowPreset
+export type FlowPreset = LeadSchema.FlowPreset
+export const StageRecord = LeadSchema.StageRecord
+export type StageRecord = LeadSchema.StageRecord
 export const SessionState = LeadSchema.SessionState
 export type SessionState = LeadSchema.SessionState
 
 const decodeState = Schema.decodeUnknownOption(LeadSchema.SessionState)
 const decodeModelRef = Schema.decodeUnknownOption(Model.Ref)
+const decodeFlowPreset = Schema.decodeUnknownOption(LeadSchema.FlowPreset)
+
+export const DEFAULT_FLOW_PRESET: FlowPreset = "standard"
 
 export interface ConfigDefaults {
   readonly models: LeadSchema.StageModels
-  readonly prompts: LeadSchema.StagePrompts
+  readonly prompts: { readonly plan: string; readonly exec: string; readonly review: string }
   readonly maxRetries: number
   readonly autoMode: boolean
+  readonly preset: FlowPreset
+  readonly verifyCommands: readonly string[]
+  readonly allowPlanSubagents: boolean
 }
 
 function toModelRef(selection: { providerID: Provider.ID; model: Model.ID; variant?: Model.VariantID } | undefined) {
@@ -51,6 +61,9 @@ export function readConfigDefaults(entries: readonly Entry[]): ConfigDefaults {
   let reviewPrompt: string | undefined
   let maxRetries = LeadSchema.DEFAULT_MAX_RETRIES
   let autoMode = false
+  let preset: FlowPreset = DEFAULT_FLOW_PRESET
+  let verifyCommands: readonly string[] = []
+  let allowPlanSubagents = true
 
   for (const entry of entries) {
     if (entry.type !== "document" || !entry.info.lead) continue
@@ -63,6 +76,9 @@ export function readConfigDefaults(entries: readonly Entry[]): ConfigDefaults {
     if (lead.prompts?.review !== undefined) reviewPrompt = lead.prompts.review
     if (lead.max_retries !== undefined) maxRetries = lead.max_retries
     if (lead.auto_mode !== undefined) autoMode = lead.auto_mode
+    if (lead.preset !== undefined) preset = lead.preset
+    if (lead.verify_commands !== undefined) verifyCommands = lead.verify_commands
+    if (lead.allow_plan_subagents !== undefined) allowPlanSubagents = lead.allow_plan_subagents
   }
 
   return {
@@ -78,17 +94,29 @@ export function readConfigDefaults(entries: readonly Entry[]): ConfigDefaults {
     },
     maxRetries,
     autoMode,
+    preset,
+    verifyCommands,
+    allowPlanSubagents,
   }
 }
 
 export function readState(session: Session.Info, entries?: readonly Entry[]): SessionState {
   const defaults = entries
     ? readConfigDefaults(entries)
-    : { models: {}, prompts: LeadSchema.DEFAULT_PROMPTS, maxRetries: LeadSchema.DEFAULT_MAX_RETRIES, autoMode: false }
+    : {
+        models: {},
+        prompts: LeadSchema.DEFAULT_PROMPTS,
+        maxRetries: LeadSchema.DEFAULT_MAX_RETRIES,
+        autoMode: false,
+        preset: DEFAULT_FLOW_PRESET,
+        verifyCommands: [],
+        allowPlanSubagents: true,
+      }
   const stored = Option.getOrUndefined(decodeState(session.metadata?.lead))
   if (stored) {
     return {
       ...stored,
+      preset: stored.preset ?? defaults.preset,
       models: {
         plan: stored.models.plan ?? defaults.models.plan,
         exec: stored.models.exec ?? defaults.models.exec,
@@ -100,6 +128,7 @@ export function readState(session: Session.Info, entries?: readonly Entry[]): Se
   return {
     enabled: session.agent === AGENT_ID,
     autoMode: defaults.autoMode,
+    preset: defaults.preset,
     models: defaults.models,
     status: "idle",
     retryCount: 0,
@@ -122,16 +151,30 @@ export function mergeIncomingMetadata(
   const plan = parseRef(modelsRecord?.plan)
   const exec = parseRef(modelsRecord?.exec)
   const review = parseRef(modelsRecord?.review)
+  const preset = record.preset === undefined ? undefined : Option.getOrUndefined(decodeFlowPreset(record.preset))
   return {
     ...base,
     enabled: typeof record.enabled === "boolean" ? record.enabled : base.enabled,
     autoMode: typeof record.autoMode === "boolean" ? record.autoMode : base.autoMode,
+    preset: preset ?? base.preset,
     models: {
       ...(plan ?? base.models.plan ? { plan: plan ?? base.models.plan } : {}),
       ...(exec ?? base.models.exec ? { exec: exec ?? base.models.exec } : {}),
       ...(review ?? base.models.review ? { review: review ?? base.models.review } : {}),
     },
   }
+}
+
+export function effectivePreset(state: Pick<SessionState, "preset">): FlowPreset {
+  return state.preset ?? DEFAULT_FLOW_PRESET
+}
+
+export function initialStageForPreset(preset: FlowPreset): Stage {
+  return preset === "direct" ? "exec" : "plan"
+}
+
+export function initialStatusForPreset(preset: FlowPreset): Status {
+  return preset === "direct" ? "running_exec" : "running_plan"
 }
 
 export function stageAgentID(stage: Stage): Agent.ID {
@@ -143,33 +186,75 @@ export function stageAgentID(stage: Stage): Agent.ID {
 export function resolveStageAgent(session: Session.Info): Agent.ID | undefined {
   if (session.agent !== AGENT_ID) return undefined
   const state = Option.getOrUndefined(decodeState(session.metadata?.lead))
-  const stage: Stage = state?.currentStage ?? "plan"
+  const stage: Stage = state?.currentStage ?? initialStageForPreset(state?.preset ?? DEFAULT_FLOW_PRESET)
   return stageAgentID(stage)
 }
 
 export function resolveStageModel(session: Session.Info): Model.Ref | undefined {
   if (session.agent !== AGENT_ID) return undefined
   const state = Option.getOrUndefined(decodeState(session.metadata?.lead))
-  const stage: Stage = state?.currentStage ?? "plan"
+  const stage: Stage = state?.currentStage ?? initialStageForPreset(state?.preset ?? DEFAULT_FLOW_PRESET)
   return state?.models[stage]
 }
 
-export function parseReviewVerdict(text: string): ReviewVerdict {
-  const normalized = text.toUpperCase()
-  const verdictLines = normalized
-    .split("\n")
-    .filter((line) => line.includes("CHANGES_REQUESTED") || line.includes("APPROVED"))
-  const lastLine = verdictLines.at(-1)
-  if (lastLine?.includes("CHANGES_REQUESTED")) return "CHANGES_REQUESTED"
-  if (lastLine?.includes("APPROVED")) return "APPROVED"
-  if (normalized.includes("CHANGES_REQUESTED")) return "CHANGES_REQUESTED"
-  return "APPROVED"
+/**
+ * Parses an explicit review verdict directive (`VERDICT: APPROVED` or `VERDICT: CHANGES_REQUESTED`).
+ * Returns `undefined` when no unambiguous verdict is present so callers can request manual confirmation
+ * instead of silently treating incomplete or unformatted reviews as approved.
+ */
+export function parseReviewVerdict(text: string): ReviewVerdict | undefined {
+  const matches: ReviewVerdict[] = []
+  for (const rawLine of text.split("\n")) {
+    const cleaned = rawLine
+      .replace(/^[\s>*#-]+/, "")
+      .replace(/[`*]/g, "")
+      .trim()
+    const explicit = /^_?VERDICT\s*:\s*(APPROVED|CHANGES_REQUESTED)_?\b/i.exec(cleaned)
+    if (explicit) {
+      matches.push(explicit[1].toUpperCase() as ReviewVerdict)
+      continue
+    }
+    const standalone = /^(APPROVED|CHANGES_REQUESTED)$/i.exec(cleaned)
+    if (standalone) {
+      matches.push(standalone[1].toUpperCase() as ReviewVerdict)
+    }
+  }
+  return matches.at(-1)
 }
 
-export function buildPlanRetryPrompt(userGoal: string | undefined): string {
+export function renderPromptTemplate(
+  template: string,
+  vars: {
+    readonly stage: Stage
+    readonly goal?: string
+    readonly plan?: string
+    readonly review?: string
+    readonly retryCount?: number
+    readonly maxRetries?: number
+  },
+): string {
+  return template
+    .replaceAll("{{stage}}", vars.stage)
+    .replaceAll("{{goal}}", vars.goal ?? "")
+    .replaceAll("{{plan}}", vars.plan ?? "")
+    .replaceAll("{{review}}", vars.review ?? "")
+    .replaceAll("{{retryCount}}", String(vars.retryCount ?? 0))
+    .replaceAll("{{maxRetries}}", String(vars.maxRetries ?? LeadSchema.DEFAULT_MAX_RETRIES))
+}
+
+function concisePlanReminder(planText: string | undefined): string | undefined {
+  if (!planText) return undefined
+  const trimmed = planText.trim()
+  if (!trimmed) return undefined
+  if (trimmed.length <= 1200) return `## Confirmed Plan\n${trimmed}`
+  return `## Confirmed Plan (Excerpt)\n${trimmed.slice(0, 1000)}\n...\n_(Full plan is in the preceding Plan stage message in this conversation.)_`
+}
+
+export function buildPlanRetryPrompt(userGoal: string | undefined, feedback?: string): string {
   return [
     "Continue in the **Plan** stage (read-only).",
     userGoal ? `Original user goal:\n${userGoal}` : undefined,
+    feedback ? `## Revision Request\n${feedback}` : undefined,
     "Produce the structured implementation plan (Goal, Affected Files, Step-by-Step Implementation Plan, Verification Strategy).",
   ]
     .filter(Boolean)
@@ -179,9 +264,8 @@ export function buildPlanRetryPrompt(userGoal: string | undefined): string {
 export function buildExecPrompt(userGoal: string | undefined, planText: string | undefined): string {
   return [
     "Lead Mode has transitioned to the **Exec** stage.",
-    "The implementation plan has been confirmed. Execute the plan faithfully, edit the necessary files, and run relevant verification checks.",
-    userGoal ? `## Original User Request\n${userGoal}` : undefined,
-    planText ? `## Confirmed Plan\n${planText}` : undefined,
+    "Execute the confirmed plan from this session faithfully, edit the necessary files, and run relevant verification checks.",
+    concisePlanReminder(planText) ?? (userGoal ? `## Original User Request\n${userGoal}` : undefined),
   ]
     .filter(Boolean)
     .join("\n\n")
@@ -197,11 +281,10 @@ export function buildExecRetryPrompt(input: {
 }): string {
   return [
     `Lead Mode has sent the implementation back to the **Exec** stage for fixes (attempt ${input.retryCount}/${input.maxRetries}).`,
-    "Address every issue raised in the Review report and re-run verification checks.",
-    input.userGoal ? `## Original User Request\n${input.userGoal}` : undefined,
-    input.planText ? `## Confirmed Plan\n${input.planText}` : undefined,
+    "Address every issue raised in the Review feedback and re-run verification checks.",
     input.reviewText ? `## Review Feedback (CHANGES_REQUESTED)\n${input.reviewText}` : undefined,
     input.feedback ? `## Additional User Feedback\n${input.feedback}` : undefined,
+    !input.reviewText && !input.feedback ? concisePlanReminder(input.planText) : undefined,
   ]
     .filter(Boolean)
     .join("\n\n")
@@ -212,13 +295,28 @@ export function buildReviewPrompt(input: {
   readonly planText?: string
   readonly execSummary?: string
 }): string {
+  const excerpt = input.execSummary?.trim()
+  const compactExec =
+    excerpt && excerpt.length <= 600
+      ? `## Exec Summary\n${excerpt}`
+      : excerpt
+        ? `## Exec Summary (Excerpt)\n${excerpt.slice(0, 500)}...`
+        : undefined
   return [
     "Lead Mode has transitioned to the **Review** stage (read-only).",
-    "Inspect the repository changes (`git diff`, `git status`, modified files) against the Original User Request and Confirmed Plan.",
-    "Output a clear verdict (`VERDICT: APPROVED` or `VERDICT: CHANGES_REQUESTED` with a numbered issue list).",
-    input.userGoal ? `## Original User Request\n${input.userGoal}` : undefined,
-    input.planText ? `## Confirmed Plan\n${input.planText}` : undefined,
-    input.execSummary ? `## Exec Summary\n${input.execSummary}` : undefined,
+    "Inspect the repository changes (`git diff`, `git status`, modified files) and any allowed verification checks against the user goal and plan in this session.",
+    "End with an explicit status line: `VERDICT: APPROVED` or `VERDICT: CHANGES_REQUESTED` with a numbered issue list.",
+    compactExec,
+  ]
+    .filter(Boolean)
+    .join("\n\n")
+}
+
+export function buildResumePrompt(stage: Stage, feedback?: string): string {
+  const label = stage === "plan" ? "Plan (read-only)" : stage === "exec" ? "Exec" : "Review (read-only)"
+  return [
+    `Resuming Lead Mode in the **${label}** stage from where it was stopped.`,
+    feedback ? `## Additional Guidance\n${feedback}` : undefined,
   ]
     .filter(Boolean)
     .join("\n\n")

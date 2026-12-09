@@ -4,6 +4,7 @@ import { isSessionNotFoundError, type SessionInfo } from "@opencode/client/promi
 import type { ServerSDK } from "@/runtime/server/client"
 import type { Data } from "@opencode/client/solid"
 import { usePlatform } from "@/runtime/platform/platform"
+import { readSessionLeadState } from "@/providers/models/lead-state"
 import { useLanguage } from "@/runtime/i18n/language"
 import { projectSettingsKey, useSettings } from "@/settings/model"
 import { Persist, persisted, removePersisted } from "@/runtime/persistence/storage"
@@ -26,6 +27,14 @@ import {
   type ViewReportEvent,
   type ViewReportState,
 } from "@/shell/notifications/machine"
+
+function leadNotificationTitleKey(status: string | undefined) {
+  if (status === "awaiting_plan_confirm") return "lead.mode.notification.awaitingPlan" as const
+
+  if (status === "awaiting_review_action") return "lead.mode.notification.awaitingReview" as const
+
+  return "notification.session.responseReady.title" as const
+}
 
 type NotificationTabs = Pick<ReturnType<typeof useTabs>, "addSessionTab" | "rememberSessionRoute" | "select">
 
@@ -362,9 +371,12 @@ export function createServerNotificationState(input: {
       }
 
       if (hasOpenTab && settings.notifications.agent()) {
+        const leadStatus = readSessionLeadState(session.metadata)?.status
+        const titleKey = leadNotificationTitleKey(leadStatus)
+
         void input.coordinator.system(`${input.key}\0${eventID}`, () =>
           platform.notify(
-            language.t("notification.session.responseReady.title"),
+            language.t(titleKey),
             session.title ?? sessionID,
             () => openNotificationSession(tabs, input.key, sessionID),
             { tag: sessionTag(sessionID) },

@@ -1919,6 +1919,7 @@ export function createData(config: CreateDataInput) {
         model?: ModelRef
         location?: LocationRef
         projectID?: string
+        metadata?: SessionInfo["metadata"]
       }) {
         const { projectID, ...payload } = input
         const id = payload.id ?? SessionID.create()
@@ -1937,6 +1938,7 @@ export function createData(config: CreateDataInput) {
             tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
             time: { created: now, updated: now },
             title: payload.title,
+            metadata: payload.metadata,
             location,
           })
           // A mounted optimistic session must not fetch its empty collections

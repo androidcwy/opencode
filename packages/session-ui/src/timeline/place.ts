@@ -247,6 +247,8 @@ export function placeNotice(
   if (timeline === "next" && sessionEvent(message)) return "separate"
   const source = message.type === "synthetic" ? message.metadata?.source : undefined
 
+  if (source === "lead") return "hidden"
+
   const placement =
     source === "subagent"
       ? detail.subagents.placement

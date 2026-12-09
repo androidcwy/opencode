@@ -678,6 +678,7 @@ function currentSelection(input: ComposerSubmitInput): ComposerSelection | undef
     agent,
     model: { modelID: model.id, providerID: model.provider.id },
     variant: controls.model.selection.variant.current(),
+    permissionPreset: controls.permission?.current,
   }
 }
 

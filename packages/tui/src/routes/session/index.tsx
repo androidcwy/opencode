@@ -88,6 +88,9 @@ import { useEpilogue } from "../../context/epilogue"
 import { normalizePath } from "../../util/path"
 import { PermissionPrompt } from "./permission"
 import { FormPrompt } from "./form"
+import { LeadBar } from "./lead-bar"
+import { DialogLead } from "../../component/dialog-lead"
+import { readTuiSessionLeadState } from "../../component/lead-state"
 import { DialogExportOptions } from "../../ui/dialog-export-options"
 import { DialogExportResult } from "../../ui/dialog-export-result"
 import { useConfig, useNewDesigns, useSessionFindExperiment } from "../../config"
@@ -227,7 +230,9 @@ export function Session(props: {
     )
   })
   const promptedPermissions = createMemo(() =>
-    local.permission.mode === "autoaccept" ? permissions().filter((request) => request.metadata?.required === true) : permissions(),
+    local.permission.shouldAutoApprove(session())
+      ? permissions().filter((request) => request.metadata?.required === true)
+      : permissions(),
   )
   // The shown request stays until it is answered, so a newer one can't take its place under the cursor.
   const promptedPermission = createMemo((previous?: PermissionRequest) => {
@@ -307,7 +312,7 @@ export function Session(props: {
   const restorePrompt = usePromptRestore()
   const autoApproved = new Set<string>()
   createEffect(() => {
-    if (local.permission.mode !== "autoaccept") return
+    if (!local.permission.shouldAutoApprove(session())) return
     permissions().forEach((request) => {
       if (request.metadata?.required === true || autoApproved.has(request.id)) return
       autoApproved.add(request.id)
@@ -1618,6 +1623,74 @@ export function Session(props: {
       run: openQueuedPrompts,
     },
     {
+      title: "Configure Lead Mode",
+      id: "lead.configure",
+      group: "Lead",
+      bind: "<leader>l,",
+      slash: { name: "lead" },
+      run: () => {
+        dialog.replace(() => <DialogLead sessionID={route.sessionID} />)
+      },
+    },
+    {
+      title: "Lead: Confirm plan and start Exec",
+      id: "lead.confirm",
+      group: "Lead",
+      bind: "<leader>lc",
+      slash: { name: "lead-confirm" },
+      enabled: readTuiSessionLeadState(session()?.metadata)?.status === "awaiting_plan_confirm",
+      run: () => {
+        dialog.clear()
+        void client.api.experimental.lead.action({ sessionID: route.sessionID, payload: { type: "confirm_plan" } })
+      },
+    },
+    {
+      title: "Lead: Accept review and complete",
+      id: "lead.accept",
+      group: "Lead",
+      bind: "<leader>la",
+      slash: { name: "lead-accept" },
+      enabled: readTuiSessionLeadState(session()?.metadata)?.status === "awaiting_review_action",
+      run: () => {
+        dialog.clear()
+        void client.api.experimental.lead.action({ sessionID: route.sessionID, payload: { type: "accept_review" } })
+      },
+    },
+    {
+      title: "Lead: Retry or resume stage",
+      id: "lead.retry",
+      group: "Lead",
+      bind: "<leader>lr",
+      slash: { name: "lead-retry" },
+      enabled: (() => {
+        const s = readTuiSessionLeadState(session()?.metadata)?.status
+        return s === "failed" || s === "stopped"
+      })(),
+      run: () => {
+        dialog.clear()
+        const s = readTuiSessionLeadState(session()?.metadata)?.status
+        void client.api.experimental.lead.action({
+          sessionID: route.sessionID,
+          payload: s === "stopped" ? { type: "resume" } : { type: "retry_stage" },
+        })
+      },
+    },
+    {
+      title: "Lead: Stop current stage",
+      id: "lead.stop",
+      group: "Lead",
+      bind: "<leader>lx",
+      slash: { name: "lead-stop" },
+      enabled: (() => {
+        const s = readTuiSessionLeadState(session()?.metadata)?.status
+        return s === "running_plan" || s === "running_exec" || s === "running_review"
+      })(),
+      run: () => {
+        dialog.clear()
+        void client.api.experimental.lead.action({ sessionID: route.sessionID, payload: { type: "stop" } })
+      },
+    },
+    {
       title: "Go to parent session",
       id: "session.parent",
       group: "Session",
@@ -1886,6 +1959,7 @@ export function Session(props: {
                       onClose={closeFind}
                     />
                   </Show>
+                  <LeadBar sessionID={route.sessionID} />
                   {/* Hidden rather than unmounted, so the draft, cursor and undo history survive Find. */}
                   <Prompt
                     visible={!findOpen()}
@@ -2299,7 +2373,13 @@ function AssistantFooter(props: { message: SessionMessageAssistant }) {
       <box paddingLeft={3} marginTop={props.message.retry || (props.message.error && !interrupted()) ? 1 : 0}>
         <text>
           <span style={{ fg: props.message.error ? theme.text.muted : local.agent.color(props.message.agent) }}>
-            {Locale.titlecase(props.message.agent)}
+            {props.message.agent === "lead-plan"
+              ? "Lead · Plan"
+              : props.message.agent === "lead-exec"
+                ? "Lead · Exec"
+                : props.message.agent === "lead-review"
+                  ? "Lead · Review"
+                  : Locale.titlecase(props.message.agent)}
           </span>
           <Show when={ctx.terminal.width >= 28}>
             <span style={{ fg: theme.text.muted }}> · {model()}</span>
@@ -3077,7 +3157,7 @@ function useToolPermission(part: () => SessionMessageAssistantTool | undefined) 
   return createMemo(() => {
     const request = data.session.permission
       .list(ctx.sessionID)
-      ?.find((item) => local.permission.mode !== "autoaccept" || item.metadata?.required === true)
+      ?.find((item) => !local.permission.shouldAutoApprove(data.session.get(ctx.sessionID)) || item.metadata?.required === true)
     return request?.source?.type === "tool" && request.source.id === part()?.id
   })
 }

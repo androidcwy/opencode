@@ -172,7 +172,7 @@ const layer = Layer.effect(
       const agent = yield* agents.select(Lead.resolveStageAgent(session) ?? session.agent)
       if (!agent.info) return yield* new AgentNotFoundError({ sessionID: session.id, agent: session.agent ?? agent.id })
       // Session permissions narrow discovery the same way they narrow the tool snapshot.
-      const policy = Permission.Policy.fromRules(agent.info.permissions, session.permissions ?? [])
+      const policy = Permission.sessionPolicy(agent.info.permissions, session)
       const [selected, hasWebSearch, fullCodeMode, replFlag, opencodeApi, agentsFlag, agentsImplementation] =
         yield* Effect.all(
           [

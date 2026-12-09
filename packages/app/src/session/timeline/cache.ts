@@ -139,6 +139,9 @@ export function createTimelineCache(
                 get turnDiff() {
                   return turnDiff()
                 },
+                get lead() {
+                  return data.lead
+                },
               },
               () =>
                 provide(

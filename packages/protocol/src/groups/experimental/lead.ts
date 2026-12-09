@@ -18,17 +18,32 @@ const annotations = (identifier: string, summary: string, description: string) =
 export const LeadActionPayload = Schema.Union([
   Schema.Struct({ type: Schema.Literal("confirm_plan") }),
   Schema.Struct({
+    type: Schema.Literal("revise_plan"),
+    feedback: Schema.String,
+  }),
+  Schema.Struct({
     type: Schema.Literal("send_back_exec"),
+    feedback: Schema.String.pipe(Schema.optional),
+  }),
+  Schema.Struct({ type: Schema.Literal("accept_review") }),
+  Schema.Struct({
+    type: Schema.Literal("back_to_plan"),
+    feedback: Schema.String.pipe(Schema.optional),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("resume"),
     feedback: Schema.String.pipe(Schema.optional),
   }),
   Schema.Struct({
     type: Schema.Literal("retry_stage"),
     model: Model.Ref.pipe(Schema.optional),
+    stage: Lead.Stage.pipe(Schema.optional),
   }),
   Schema.Struct({ type: Schema.Literal("stop") }),
   Schema.Struct({
     type: Schema.Literal("update_state"),
     autoMode: Schema.Boolean.pipe(Schema.optional),
+    preset: Lead.FlowPreset.pipe(Schema.optional),
     enable: Schema.Boolean.pipe(Schema.optional),
     models: Schema.Struct({
       plan: Schema.NullOr(Model.Ref).pipe(Schema.optional),

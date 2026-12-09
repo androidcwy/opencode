@@ -3,6 +3,7 @@ export * as Config from "./config.js"
 import { Schema } from "effect"
 import { ephemeral, inventory } from "./event.js"
 import { Permission } from "./permission.js"
+import { Lead } from "./lead.js"
 import { AbsolutePath, optional } from "./schema.js"
 import { ConfigAgent } from "./config/agent.js"
 import { ConfigMedia } from "./config/media.js"
@@ -123,6 +124,7 @@ export class Info extends Schema.Class<Info>("Config.Info")({
 }) {}
 
 export const Patch = Schema.Struct({
+  scope: Schema.Literals(["global", "project"]).pipe(optional),
   shell: Schema.NullOr(Schema.String).pipe(optional),
   agents: Schema.Struct({
     title: Schema.Struct({
@@ -154,6 +156,9 @@ export const Patch = Schema.Struct({
     }).pipe(optional),
     max_retries: Schema.NullOr(Schema.Int).pipe(optional),
     auto_mode: Schema.NullOr(Schema.Boolean).pipe(optional),
+    preset: Schema.NullOr(Lead.FlowPreset).pipe(optional),
+    verify_commands: Schema.NullOr(Schema.Array(Schema.String)).pipe(optional),
+    allow_plan_subagents: Schema.NullOr(Schema.Boolean).pipe(optional),
   }).pipe(optional),
 }).annotate({ identifier: "Config.Patch" })
 export interface Patch extends Schema.Schema.Type<typeof Patch> {}

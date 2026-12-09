@@ -8,6 +8,7 @@ import { useGlobal, type ServerCtx } from "@/runtime/server/runtime"
 import { ServerConnection, serverName, useServers } from "@/runtime/server/registry"
 import { sessionLabel } from "@/session/title"
 import { needsUser } from "@/session/requests/auto-approve-machine"
+import { shouldAutoApproveSessionRequest } from "@/composer/permission-preset"
 import { sessionFormRequest, sessionPermissionRequest } from "@/session/requests/session-request-tree"
 import { projectSettingsKey, useSettings } from "@/settings/model"
 import { sessionBusy } from "@/shell/layout/project-avatar-state"
@@ -230,7 +231,10 @@ function navSession(
   const project = ctx.projects.forSession(session)
 
   const permission = sessionPermissionRequest([], ctx.data.session.permission.list, session.id, (item) =>
-    needsUser(ctx.autoApprove.state(item.id), state.autoApprove),
+    needsUser(
+      ctx.autoApprove.state(item.id),
+      shouldAutoApproveSessionRequest(ctx.data.session.get(item.sessionID) ?? session, state.autoApprove),
+    ),
   )
 
   const form = permission ? undefined : sessionFormRequest([], ctx.data.session.form.list, session.id)

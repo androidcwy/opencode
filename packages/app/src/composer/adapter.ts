@@ -1,5 +1,6 @@
 import type { Data } from "@opencode/client/solid"
 import type { SessionInfo, SessionMessageUser } from "@opencode/client/promise"
+import type { Permission } from "@opencode/schema/permission"
 import type { Accessor } from "solid-js"
 import type { ModelSelection } from "@/providers/models/selection"
 import type { ServerSDK } from "@/runtime/server/client"
@@ -21,6 +22,8 @@ export type ComposerControls = {
     providerName?: string
     label?: ComposerModelLabel
     leadSummary?: string
+    leadDetails?: string
+    leadDots?: { plan: boolean; exec: boolean; review: boolean }
     paid: boolean
     /** What the model trigger says about the selected model's limits. */
     badge?: ModelBadge
@@ -35,12 +38,20 @@ export type ComposerControls = {
       variants: string[]
     }
   }
+  permission?: {
+    current: Permission.Preset
+    defaultPreset: Permission.Preset
+    inherited: boolean
+    leadReadOnlyStage: boolean
+    select: (preset: Permission.Preset) => void
+  }
 }
 
 export type ComposerSelection = {
   agent: string
   model: { providerID: string; modelID: string }
   variant?: string
+  permissionPreset?: Permission.Preset
 }
 
 export type ComposerDelivery = "steer" | "queue"

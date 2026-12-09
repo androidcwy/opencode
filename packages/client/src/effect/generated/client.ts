@@ -2458,6 +2458,7 @@ const EndpointExperimentalConfigUpdate = (raw: RawClient["server.config"]) => (i
   preserveEffect<ExperimentalConfigUpdateOutput>()(
     raw["config.update"]({
       payload: {
+        scope: input?.["scope"],
         shell: input?.["shell"],
         agents: input?.["agents"],
         experimental: input?.["experimental"],

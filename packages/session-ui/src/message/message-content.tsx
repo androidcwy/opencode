@@ -26,7 +26,10 @@ import {
   sessionReferenceText,
   setupSessionLinks,
 } from "../components/markdown-session-links"
+import { diffLines } from "diff"
 import { Badge } from "@opencode/ui/badge"
+import { Button } from "@opencode/ui/button"
+import { TextInput } from "@opencode/ui/text-input"
 import { useMarkdown } from "../context/markdown"
 import { useSources } from "../context/sources"
 import { SourcesChip } from "../sources/sources-chip"
@@ -1166,13 +1169,162 @@ export function AssistantTextContent(props: {
     if (!model) return ""
 
     const name = data.store.provider?.all?.get(model.providerID)?.models?.[model.id]?.name ?? model.id
+    const base = name.replace("(latest)", "").trim()
 
-    return name.replace("(latest)", "").trim()
+    return model.variant ? `${base} (${model.variant})` : base
   })
 
-  const labels = createMemo<MetaItem[]>(() => {
+  const leadReviewVerdict = createMemo(() => {
+    if (leadStage() !== "review") return undefined
+
+    const lines = props.text.split("\n")
+    let matched: "approved" | "changesRequested" | undefined
+
+    for (const raw of lines) {
+      const cleaned = raw.replace(/^[\s>*#-]+/, "").replace(/[`*]/g, "").trim()
+      const hit = /^_?VERDICT\s*:\s*(APPROVED|CHANGES_REQUESTED)_?\b/i.exec(cleaned)
+
+      if (!hit) continue
+
+      matched = hit[1].toUpperCase() === "APPROVED" ? "approved" : "changesRequested"
+    }
+
+    return matched
+  })
+
+  const [manualLeadOpen, setManualLeadOpen] = createSignal<boolean | undefined>(undefined)
+  const [showPlanDiff, setShowPlanDiff] = createSignal(false)
+  const [planReviseOpen, setPlanReviseOpen] = createSignal(false)
+  const [planReviseText, setPlanReviseText] = createSignal("")
+  const [uncheckedIssues, setUncheckedIssues] = createSignal<ReadonlySet<number>>(new Set())
+
+  const isLatestForStage = createMemo(() => {
     const stage = leadStage()
-    const agent = stage ? i18n.t(`ui.lead.stage.${stage}`) : agentLabel(props.message.agent, data.agents)
+
+    if (!stage) return false
+
+    const recorded = data.lead?.state()?.stageMessageIDs?.[stage]
+
+    return !recorded || recorded === props.message.id
+  })
+
+  const leadCollapsed = createMemo(() => {
+    const manual = manualLeadOpen()
+
+    if (manual !== undefined) return !manual
+
+    const stage = leadStage()
+
+    if (!stage || leadStatus() === "running") return false
+
+    const current = data.lead?.state()?.currentStage
+
+    if (current && current !== stage && data.lead?.state()?.status !== "completed") return true
+
+    return !isLatestForStage()
+  })
+
+  const planFiles = createMemo(() => {
+    if (leadStage() !== "plan") return []
+
+    const matches = props.text.match(/(?:^|[\s`"'(])((?:packages|src|apps|services)\/[^\s`"'),:]+(?:\.[a-zA-Z0-9]+)?)/gm)
+
+    if (!matches) return []
+
+    const cleaned = matches
+      .map((item) => item.replace(/^[\s`"'(]+/, "").replace(/[`"'),:]+$/, ""))
+      .filter((item) => item.includes("/") && !item.endsWith("/"))
+
+    return Array.from(new Set(cleaned)).slice(0, 6)
+  })
+
+  const planDiffHunks = createMemo(() => {
+    if (!showPlanDiff() || leadStage() !== "plan") return []
+
+    const prev = data.lead?.state()?.previousPlanText
+
+    if (!prev) return []
+
+    return diffLines(prev, props.text)
+  })
+
+  const reviewIssues = createMemo(() => {
+    if (leadStage() !== "review") return []
+
+    const lines = props.text.split("\n")
+    const items: { index: number; text: string }[] = []
+
+    for (const line of lines) {
+      const match = /^\s*(\d+)\.\s+(.+)$/.exec(line)
+
+      if (!match) continue
+
+      items.push({ index: Number(match[1]), text: match[2].trim() })
+    }
+
+    return items
+  })
+
+  const selectedIssueItems = createMemo(() => {
+    const hidden = uncheckedIssues()
+
+    return reviewIssues().filter((item) => !hidden.has(item.index))
+  })
+
+  const toggleReviewIssue = (index: number) => {
+    setUncheckedIssues((prev) => {
+      const next = new Set(prev)
+
+      if (next.has(index)) next.delete(index)
+      else next.add(index)
+
+      return next
+    })
+  }
+
+  const submitInlinePlanRevision = () => {
+    const text = planReviseText().trim()
+
+    if (!text) return
+
+    setPlanReviseText("")
+    setPlanReviseOpen(false)
+    data.lead?.revisePlan?.(text)
+  }
+
+  const submitSelectedReviewIssues = () => {
+    const selected = selectedIssueItems()
+
+    if (selected.length === 0) {
+      data.lead?.sendBackExec?.()
+
+      return
+    }
+
+    const formatted = selected.map((item, idx) => `${idx + 1}. ${item.text}`).join("\n")
+    data.lead?.sendBackExec?.(`Focus on these selected review issues:\n${formatted}`)
+  }
+
+  const showPlanCheckpoint = createMemo(
+    () =>
+      leadStage() === "plan" &&
+      isLatestForStage() &&
+      leadStatus() !== "running" &&
+      (data.lead?.state()?.status === "awaiting_plan_confirm" || !!data.lead?.state()?.previousPlanText),
+  )
+
+  const showReviewChecklist = createMemo(
+    () =>
+      leadStage() === "review" &&
+      isLatestForStage() &&
+      leadStatus() !== "running" &&
+      (reviewIssues().length > 0 || data.lead?.state()?.status === "awaiting_review_action"),
+  )
+
+  const labels = createMemo<MetaItem[]>(() => {
+    if (leadStage()) return []
+
+    const agent = agentLabel(props.message.agent, data.agents)
 
     return [...(agent ? [{ label: agent }] : []), ...modelItems(data, props.message.model)]
   })
@@ -1242,31 +1394,199 @@ export function AssistantTextContent(props: {
 
   return (
     <Show when={props.text}>
-      <div data-component="text-part" data-timeline-part-id={props.id}>
+      <div
+        data-component="text-part"
+        data-timeline-part-id={props.id}
+        classList={{
+          "border-l-2 pl-3": !!leadStage(),
+          "border-[var(--v2-border-strong)]": leadStage() === "plan",
+          "border-[var(--v2-state-border-info,var(--v2-border-base))]": leadStage() === "exec",
+          "border-[var(--v2-state-border-warning,var(--v2-border-subtle))]": leadStage() === "review",
+        }}
+      >
         <Show when={leadStage()}>
           {(stage) => (
-            <div class="mb-1.5 flex flex-wrap items-center gap-1.5 text-11-medium">
-              <Badge variant={leadBadgeVariant()}>
-                {i18n.t(`ui.lead.stage.${stage()}`)}
-              </Badge>
-              <Show when={leadModelName()}>
-                {(name) => <span class="text-v2-text-text-muted">{name()}</span>}
-              </Show>
-              <span class="text-v2-text-text-faint">·</span>
-              <span
-                classList={{
-                  "text-[var(--v2-state-fg-critical)]": leadStatus() === "failed",
-                  "text-v2-text-text-muted": leadStatus() !== "failed",
-                }}
-              >
-                {i18n.t(`ui.lead.status.${leadStatus()}`)}
-              </span>
+            <div class="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[var(--v2-border-subtle)] bg-[var(--v2-surface-layer-1)] px-2.5 py-1.5 text-11-medium">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <Badge variant={leadBadgeVariant()}>{i18n.t(`ui.lead.stage.${stage()}`)}</Badge>
+                <Show when={stage() === "plan" && (data.lead?.state()?.planVersion ?? 0) > 0}>
+                  <Badge variant="neutral">
+                    {i18n.t("ui.lead.plan.version", { version: data.lead?.state()?.planVersion ?? 1 })}
+                  </Badge>
+                </Show>
+                <Show when={leadModelName()}>
+                  {(name) => <span class="text-v2-text-text-base">{name()}</span>}
+                </Show>
+                <span class="text-v2-text-text-faint">·</span>
+                <span
+                  classList={{
+                    "text-[var(--v2-state-fg-critical)]": leadStatus() === "failed",
+                    "text-v2-text-text-muted": leadStatus() !== "failed",
+                  }}
+                >
+                  {i18n.t(`ui.lead.status.${leadStatus()}`)}
+                </span>
+                <Show when={leadReviewVerdict()}>
+                  {(verdict) => (
+                    <Badge variant={verdict() === "approved" ? "accent" : "danger"}>
+                      {verdict() === "approved"
+                        ? i18n.t("ui.lead.verdict.approved")
+                        : i18n.t("ui.lead.verdict.changesRequested")}
+                    </Badge>
+                  )}
+                </Show>
+              </div>
+              <div class="flex items-center gap-1">
+                <Show when={stage() === "plan" && isLatestForStage() && !!data.lead?.state()?.previousPlanText}>
+                  <button
+                    type="button"
+                    class="flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-11-regular text-v2-text-text-muted hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-text-text-base"
+                    onClick={() => setShowPlanDiff((prev) => !prev)}
+                  >
+                    <span>
+                      {showPlanDiff()
+                        ? i18n.t("ui.lead.plan.hideDiff")
+                        : i18n.t("ui.lead.plan.diffToggle", {
+                            prev: Math.max(1, (data.lead?.state()?.planVersion ?? 2) - 1),
+                            curr: data.lead?.state()?.planVersion ?? 2,
+                          })}
+                    </span>
+                  </button>
+                </Show>
+                <Show when={leadStatus() !== "running"}>
+                  <button
+                    type="button"
+                    class="flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-11-regular text-v2-text-text-muted hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-text-text-base"
+                    onClick={() => setManualLeadOpen(leadCollapsed())}
+                  >
+                    <span>{leadCollapsed() ? i18n.t("ui.lead.expand") : i18n.t("ui.lead.collapse")}</span>
+                  </button>
+                </Show>
+              </div>
             </div>
           )}
         </Show>
-        <div data-slot="text-part-body">
-          <PacedMarkdown text={props.text} cacheKey={props.id} streaming={props.message.time.completed === undefined} />
-        </div>
+        <Show when={!leadStage() || !leadCollapsed()}>
+          <Show when={showPlanDiff() && planDiffHunks().length > 0}>
+            <div class="mb-2 max-h-[260px] overflow-y-auto rounded-[8px] border border-[var(--v2-border-subtle)] bg-[var(--v2-surface-base)] p-2 font-mono text-11-regular leading-5">
+              <For each={planDiffHunks()}>
+                {(part) => (
+                  <pre
+                    class="whitespace-pre-wrap break-words px-1.5 py-0.5"
+                    classList={{
+                      "bg-[var(--v2-state-bg-success-subtle,rgba(34,197,94,0.12))] text-v2-text-text-strong":
+                        !!part.added,
+                      "bg-[var(--v2-state-bg-critical-subtle)] text-[var(--v2-state-fg-critical)] line-through opacity-80":
+                        !!part.removed,
+                      "text-v2-text-text-muted": !part.added && !part.removed,
+                    }}
+                  >
+                    {part.added ? `+ ${part.value}` : part.removed ? `- ${part.value}` : part.value}
+                  </pre>
+                )}
+              </For>
+            </div>
+          </Show>
+          <div data-slot="text-part-body">
+            <PacedMarkdown text={props.text} cacheKey={props.id} streaming={props.message.time.completed === undefined} />
+          </div>
+          <Show when={showPlanCheckpoint()}>
+            <div class="mt-2.5 flex flex-col gap-2 rounded-[8px] border border-[var(--v2-border-subtle)] bg-[var(--v2-surface-layer-1)] p-2.5">
+              <Show when={planFiles().length > 0}>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="text-11-medium text-v2-text-text-muted">{i18n.t("ui.lead.plan.affectedFiles")}:</span>
+                  <For each={planFiles()}>
+                    {(file) => <Badge variant="neutral">{file}</Badge>}
+                  </For>
+                </div>
+              </Show>
+              <Show when={data.lead?.state()?.status === "awaiting_plan_confirm"}>
+                <div class="flex flex-wrap items-center gap-2">
+                  <Button size="small" variant="submit" onClick={() => data.lead?.confirmPlan?.()}>
+                    {i18n.t("ui.lead.plan.confirmExec")}
+                  </Button>
+                  <Button size="small" variant="outline" onClick={() => setPlanReviseOpen((prev) => !prev)}>
+                    {i18n.t("ui.lead.plan.requestChanges")}
+                  </Button>
+                </div>
+                <Show when={planReviseOpen()}>
+                  <div class="flex items-center gap-2">
+                    <div class="min-w-0 flex-1">
+                      <TextInput
+                        appearance="small"
+                        value={planReviseText()}
+                        placeholder={i18n.t("ui.lead.plan.revisePlaceholder")}
+                        onInput={(e) => setPlanReviseText(e.currentTarget.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && !e.isComposing) {
+                            e.preventDefault()
+                            submitInlinePlanRevision()
+                          }
+                        }}
+                      />
+                    </div>
+                    <Button size="small" variant="submit" onClick={submitInlinePlanRevision}>
+                      {i18n.t("ui.lead.plan.submitRevision")}
+                    </Button>
+                  </div>
+                </Show>
+              </Show>
+            </div>
+          </Show>
+          <Show when={showReviewChecklist()}>
+            <div class="mt-2.5 flex flex-col gap-2 rounded-[8px] border border-[var(--v2-border-subtle)] bg-[var(--v2-surface-layer-1)] p-2.5">
+              <Show when={reviewIssues().length > 0}>
+                <div class="text-11-medium text-v2-text-text-strong">
+                  {i18n.t("ui.lead.review.issues", {
+                    selected: selectedIssueItems().length,
+                    total: reviewIssues().length,
+                  })}
+                </div>
+                <div class="flex flex-col gap-1">
+                  <For each={reviewIssues()}>
+                    {(issue) => {
+                      const checked = () => !uncheckedIssues().has(issue.index)
+
+                      return (
+                        <label class="flex cursor-pointer items-start gap-2 rounded-[6px] px-1.5 py-1 text-12-regular hover:bg-v2-overlay-simple-overlay-hover">
+                          <input
+                            type="checkbox"
+                            class="mt-0.5 shrink-0"
+                            checked={checked()}
+                            onChange={() => toggleReviewIssue(issue.index)}
+                          />
+                          <span
+                            classList={{
+                              "text-v2-text-text-base": checked(),
+                              "text-v2-text-text-faint line-through": !checked(),
+                            }}
+                          >
+                            {issue.index}. {issue.text}
+                          </span>
+                        </label>
+                      )
+                    }}
+                  </For>
+                </div>
+              </Show>
+              <Show when={data.lead?.state()?.status === "awaiting_review_action"}>
+                <div class="flex flex-wrap items-center gap-2 pt-0.5">
+                  <Button size="small" variant="submit" onClick={submitSelectedReviewIssues}>
+                    {reviewIssues().length > 0
+                      ? i18n.t("ui.lead.review.fixSelected", { count: selectedIssueItems().length })
+                      : i18n.t("ui.lead.plan.requestChanges")}
+                  </Button>
+                  <Button size="small" variant="outline" onClick={() => data.lead?.acceptReview?.()}>
+                    {i18n.t("ui.lead.review.acceptComplete")}
+                  </Button>
+                  <Button size="small" variant="ghost-muted" onClick={() => data.lead?.backToPlan?.()}>
+                    {i18n.t("ui.lead.review.backToPlan")}
+                  </Button>
+                </div>
+              </Show>
+            </div>
+          </Show>
+        </Show>
         <Show when={sources()} fallback={<Show when={props.showCopy}>{copyFooter()}</Show>}>
           {(value) => (
             <div data-slot="text-part-footer">

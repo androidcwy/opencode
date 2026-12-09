@@ -44,10 +44,19 @@ function makeSession(overrides: Partial<Session.Info> = {}): Session.Info {
 }
 
 describe("Lead helpers", () => {
-  test("parses review verdicts accurately", () => {
+  test("parses review verdicts strictly and avoids silent approval", () => {
     expect(Lead.parseReviewVerdict("Looks solid.\nVERDICT: APPROVED\n")).toBe("APPROVED")
     expect(Lead.parseReviewVerdict("Issues found:\nVERDICT: CHANGES_REQUESTED\n1. Fix type.")).toBe("CHANGES_REQUESTED")
-    expect(Lead.parseReviewVerdict("No explicit marker defaults to approved")).toBe("APPROVED")
+    expect(Lead.parseReviewVerdict("Please output APPROVED or CHANGES_REQUESTED in prose.")).toBeUndefined()
+    expect(Lead.parseReviewVerdict("No explicit marker")).toBeUndefined()
+  })
+
+  test("renders stage prompt template variables", () => {
+    const rendered = Lead.renderPromptTemplate(
+      "Stage={{stage}} Retry={{retryCount}}/{{maxRetries}} Goal={{goal}}",
+      { stage: "exec", retryCount: 1, maxRetries: 3, goal: "Ship Lead" },
+    )
+    expect(rendered).toBe("Stage=exec Retry=1/3 Goal=Ship Lead")
   })
 
   test("resolves stage agent and model from session metadata", () => {
@@ -115,6 +124,13 @@ describe("Lead helpers", () => {
     expect(next.models.plan).toEqual(planModel)
     expect(next.models.exec).toEqual(execModel)
   })
+
+  test("resolves preset initial stages", () => {
+    expect(Lead.initialStageForPreset("standard")).toBe("plan")
+    expect(Lead.initialStageForPreset("fast")).toBe("plan")
+    expect(Lead.initialStageForPreset("direct")).toBe("exec")
+    expect(Lead.initialStatusForPreset("direct")).toBe("running_exec")
+  })
 })
 
 describe("LeadPlugin permissions", () => {
@@ -149,11 +165,15 @@ describe("LeadPlugin permissions", () => {
       const planPolicy = { _tag: "rules" as const, rules: plan!.permissions }
       expect(PermissionPolicy.evaluate(planPolicy, "edit", "src/app.ts").effect).toBe("deny")
       expect(PermissionPolicy.evaluate(planPolicy, "shell", "rm -rf /tmp/x").effect).toBe("deny")
+      expect(PermissionPolicy.evaluate(planPolicy, "shell", "find . -delete").effect).toBe("deny")
       expect(PermissionPolicy.evaluate(planPolicy, "shell", "git status").effect).toBe("allow")
+      expect(PermissionPolicy.evaluate(planPolicy, "subagent", "explore").effect).toBe("allow")
+      expect(PermissionPolicy.evaluate(planPolicy, "subagent", "general").effect).toBe("deny")
 
       const reviewPolicy = { _tag: "rules" as const, rules: review!.permissions }
       expect(PermissionPolicy.evaluate(reviewPolicy, "edit", "src/app.ts").effect).toBe("deny")
       expect(PermissionPolicy.evaluate(reviewPolicy, "shell", "git diff --stat").effect).toBe("allow")
+      expect(PermissionPolicy.evaluate(reviewPolicy, "shell", "bun run check").effect).toBe("allow")
       expect(PermissionPolicy.evaluate(reviewPolicy, "shell", "touch foo.txt").effect).toBe("deny")
 
       const execPolicy = { _tag: "rules" as const, rules: exec!.permissions }

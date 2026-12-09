@@ -15,6 +15,7 @@ import { readLocalImage } from "@/runtime/server/image"
 import { useLanguage } from "@/runtime/i18n/language"
 import { showToast } from "@/shell/notifications/toast"
 import { SessionExportProvider } from "@/session/commands/export-session"
+import { readSessionLeadState } from "@/providers/models/lead-state"
 import { createTurnDiffCache } from "@/session/timeline/turn-diffs"
 import { SessionReferenceMenu, type SessionReferenceMenuTarget } from "@/session/session-reference-menu"
 import { useSettings } from "@/settings/model"
@@ -275,6 +276,22 @@ export function SessionUIProvider(
     session_diff: {},
   }))
 
+  const leadState = createMemo(() => {
+    if (!params.id) return undefined
+
+    return readSessionLeadState(data.session.get(params.id)?.metadata)
+  })
+
+  const runLeadAction = (payload: Parameters<typeof serverSDK.api.experimental.lead.action>[0]["payload"]) => {
+    const id = params.id
+
+    if (!id) return
+
+    void serverSDK.api.experimental.lead
+      .action({ sessionID: id, payload })
+      .catch((error) => showToast({ title: formatServerError(error, language.t), variant: "error" }))
+  }
+
   return (
     <LocalProvider>
       <DataProvider
@@ -283,6 +300,14 @@ export function SessionUIProvider(
         sessionID={params.id}
         agents={settings.visibility.customAgents()}
         flags={data.location.flags.list({ directory: directory() })}
+        lead={{
+          state: leadState,
+          confirmPlan: () => runLeadAction({ type: "confirm_plan" }),
+          revisePlan: (feedback) => runLeadAction({ type: "revise_plan", feedback }),
+          sendBackExec: (feedback) => runLeadAction({ type: "send_back_exec", feedback }),
+          acceptReview: () => runLeadAction({ type: "accept_review" }),
+          backToPlan: () => runLeadAction({ type: "back_to_plan" }),
+        }}
         shellRunning={(id) => !!data.shell.get(id)}
         shellOutput={(input) => serverSDK.api.shell.output(input)}
         readMedia={(uri, mime, signal) => serverSDK.media.load(uri, mime, signal)}

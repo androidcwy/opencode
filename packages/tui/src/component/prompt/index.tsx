@@ -87,6 +87,7 @@ import { useInteractivity } from "../../context/interactivity"
 import { abbreviateHome } from "../../runtime"
 import { Slot } from "../../plugin/render"
 import type { SessionInbox } from "@opencode/schema/session-inbox"
+import { Permission } from "@opencode/schema/permission"
 import {
   deduplicatePromptImages,
   preserveMentionlessPromptAttachments,
@@ -99,6 +100,7 @@ import { useWorkingDirectoryActions } from "../../ui/working-directory-actions"
 import { truncateFilePath } from "../../ui/file-path"
 import { PromptMetadataRow } from "./metadata"
 import { limitLabel, useUsageLimits } from "../usage"
+import { buildTuiLeadMetadata } from "../lead-state"
 
 export type PromptProps = {
   sessionID?: string
@@ -1396,16 +1398,19 @@ export function Prompt(props: PromptProps) {
       // immediately — enter feels sent even while the create round-trip is in
       // flight. Sends against the new session gate on the request.
       const newSessionID = args.takeNewSessionID()
+      const selectedPreset = local.permission.presetFor()
       const created = data.session.create({
         id: newSessionID,
         location: directory ? { directory } : location,
         agent: agent.id,
+        metadata: { [Permission.PRESET_METADATA_KEY]: selectedPreset },
         model: {
           providerID: selection.providerID,
           id: selection.modelID,
           variant,
         },
       })
+      local.permission.setDraftPreset(undefined)
       if (newSessionID !== undefined) created.request.catch(() => args.restoreNewSessionID(newSessionID))
       sessionID = created.id
       session = data.session.get(created.id)
@@ -1543,6 +1548,7 @@ export function Prompt(props: PromptProps) {
           skills: entry.skills?.length ? entry.skills : undefined,
           delivery,
           gate: newSession?.gate,
+          ...(agent.id === "lead" ? { metadata: { lead: buildTuiLeadMetadata(session?.metadata) } } : {}),
           // Commit the captured selection after earlier admissions, including
           // compaction setup. Cached state may still precede their SSE echoes;
           // the server makes an unchanged selection a no-op.
@@ -2056,6 +2062,7 @@ export function Prompt(props: PromptProps) {
                 mode={store.mode}
                 agent={agentLabel()}
                 auto={local.permission.mode === "autoaccept"}
+                preset={local.permission.presetFor(props.sessionID ? data.session.get(props.sessionID) : undefined)}
                 model={promptDisplay().modelLabel}
                 provider={promptDisplay().providerLabel}
                 variant={promptDisplay().variant}

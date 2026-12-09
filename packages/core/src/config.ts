@@ -534,7 +534,8 @@ export const layer = (options?: Options) =>
 
       const update = Effect.fn("Config.update")(
         function* (patch: Patch) {
-          const directory = initial.global ?? AbsolutePath.make(globalService.config)
+          const directory =
+            patch.scope === "project" ? location.directory : (initial.global ?? AbsolutePath.make(globalService.config))
           const candidates = ConfigDiscovery.names.map((name) => path.join(directory, name))
           const filepath =
             (yield* Effect.filter(candidates, fs.isFile)).at(-1) ?? path.join(directory, "opencode.jsonc")
@@ -645,6 +646,12 @@ function applyPatch(text: string, patch: Patch) {
       next = editConfigJson(next, ["lead", "max_retries"], lead.max_retries ?? undefined)
     if (lead.auto_mode !== undefined)
       next = editConfigJson(next, ["lead", "auto_mode"], lead.auto_mode ?? undefined)
+    if (lead.preset !== undefined)
+      next = editConfigJson(next, ["lead", "preset"], lead.preset ?? undefined)
+    if (lead.verify_commands !== undefined)
+      next = editConfigJson(next, ["lead", "verify_commands"], lead.verify_commands ?? undefined)
+    if (lead.allow_plan_subagents !== undefined)
+      next = editConfigJson(next, ["lead", "allow_plan_subagents"], lead.allow_plan_subagents ?? undefined)
   }
   return next
 }

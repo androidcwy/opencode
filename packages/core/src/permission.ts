@@ -25,7 +25,17 @@ import { PluginHooks } from "./plugin/hooks.js"
 export * as Policy from "./permission/policy.js"
 const PermissionEffect = Permission.Effect
 export { PermissionEffect as Effect }
-export { Rule, Ruleset } from "@opencode/schema/permission"
+export {
+  Preset,
+  PRESETS,
+  PRESET_METADATA_KEY,
+  Rule,
+  Ruleset,
+  isPreset,
+  presetRules,
+  readPreset,
+  writePresetMetadata,
+} from "@opencode/schema/permission"
 const missingAgentPermissions: Permission.Ruleset = [{ action: "*", resource: "*", effect: "deny" }]
 
 export const ID = Permission.ID
@@ -157,6 +167,20 @@ export function isActionDenied(action: string, ...rulesets: Permission.Ruleset[]
   return PermissionPolicy.isActionDenied(PermissionPolicy.fromRules(...rulesets), action)
 }
 
+/**
+ * Composes an agent's permissions with the session's permission preset (when set) and explicit session overrides.
+ * Explicit `deny` rules in `agentPermissions` remain enforced regardless of the selected preset.
+ */
+export function sessionPolicy(
+  agentPermissions: Permission.Ruleset,
+  session: { readonly metadata?: Record<string, unknown>; readonly permissions?: Permission.Ruleset },
+): PermissionPolicy.Policy {
+  const preset = Permission.readPreset(session.metadata)
+  const base = PermissionPolicy.fromRules(agentPermissions)
+  const layered = preset ? PermissionPolicy.preset(base, Permission.presetRules(preset)) : base
+  return PermissionPolicy.override(layered, session.permissions ?? [])
+}
+
 export interface Interface {
   readonly close: Effect.Effect<void>
   readonly ask: (input: AssertInput) => Effect.Effect<AskResult, SessionErrors.NotFoundError | AlreadyExistsError>
@@ -230,7 +254,7 @@ const layer = Layer.effect(
       const session = yield* sessions.get(sessionID)
       if (!session) return yield* new SessionErrors.NotFoundError({ sessionID })
       const agent = yield* agents.resolve(agentID ?? session.agent)
-      return PermissionPolicy.fromRules(agent?.permissions ?? missingAgentPermissions, session.permissions ?? [])
+      return sessionPolicy(agent?.permissions ?? missingAgentPermissions, session)
     })
 
     const nested: Interface["nested"] = (call, parent) =>

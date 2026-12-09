@@ -4,6 +4,7 @@ import { createStore } from "solid-js/store"
 import { createComputed, createEffect, createMemo, createSignal, onCleanup, startTransition, untrack } from "solid-js"
 import { useGlobal, type ServerCtx } from "@/runtime/server/runtime"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
+import { readSessionLeadState } from "@/providers/models/lead-state"
 import { canUseServer } from "@/runtime/server/health-machine"
 import { useLanguage } from "@/runtime/i18n/language"
 import { projectSettingsKey, useSettings } from "@/settings/model"
@@ -230,6 +231,12 @@ export function createSessionInbox(options: { archived?: boolean } = {}) {
           if (requests.permission) return "approval"
 
           if (requests.form) return "input"
+
+          const leadStatus = readSessionLeadState(session.metadata)?.status
+
+          if (leadStatus === "awaiting_plan_confirm") return "approval"
+
+          if (leadStatus === "awaiting_review_action") return "input"
 
           if (busyRoots.has(session.id)) return "working"
 

@@ -441,6 +441,7 @@ export function ActiveSessionComposerRegion(props: {
   screen: SessionScreen
   model: SessionComposerController
   suggestionBoundary: () => HTMLElement | undefined
+  onRevealMessage?: (messageID: string) => void
 }) {
   const location = useWorkspaceLocation()
   const data = useData()
@@ -679,6 +680,7 @@ export function ActiveSessionComposerRegion(props: {
             info={props.session.data.info()}
             working={props.session.data.working()}
             onFocusPrompt={props.model.region.focusPrompt}
+            onRevealMessage={props.onRevealMessage}
           />
           <SessionQueuePanel queue={props.model.queue} hidden={props.model.region.state.blocked()} />
           <SessionGoLimitTray

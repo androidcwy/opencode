@@ -1,6 +1,8 @@
 import { Predicate } from "effect"
 import { base64Encode } from "@opencode/util/encode"
 import { Session } from "@opencode/schema/session"
+import { Permission } from "@opencode/schema/permission"
+import { setPermissionPresetDraft } from "@/composer/permission-preset"
 import { createMemo, createSignal, onCleanup, startTransition, untrack } from "solid-js"
 import type { ComposerSession, NewSessionComposerAdapter } from "@/composer/adapter"
 import { useComposerState } from "@/composer/persistence"
@@ -202,18 +204,24 @@ export function createNewSessionComposerAdapter(props: {
                 if (ended.signal.aborted) void data.session.remove(effect.sessionID).catch(() => undefined)
               }
 
+              const createInput: Parameters<typeof data.session.create>[0] = {
+                id: effect.sessionID,
+                agent: selection.agent,
+                model: {
+                  id: selection.model.modelID,
+                  providerID: selection.model.providerID,
+                  variant: selection.variant,
+                },
+                location: { directory: effect.directory },
+              }
+
+              if (selection.permissionPreset) {
+                createInput.metadata = { [Permission.PRESET_METADATA_KEY]: selection.permissionPreset }
+              }
+
               props.start.dispatch(
                 await data.session
-                  .create({
-                    id: effect.sessionID,
-                    agent: selection.agent,
-                    model: {
-                      id: selection.model.modelID,
-                      providerID: selection.model.providerID,
-                      variant: selection.variant,
-                    },
-                    location: { directory: effect.directory },
-                  })
+                  .create(createInput)
                   .request.then(
                     () => {
                       discard()
@@ -239,6 +247,7 @@ export function createNewSessionComposerAdapter(props: {
                   variant: selection.variant,
                   choices: model.remembered(),
                 })
+                setPermissionPresetDraft(undefined)
                 submission.retarget(
                   prompt.capture(
                     { dir: base64Encode(effect.directory), id: effect.sessionID },

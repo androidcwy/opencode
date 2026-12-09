@@ -75,6 +75,7 @@ export type Policy =
   | { readonly _tag: "rules"; readonly rules: Permission.Ruleset }
   | { readonly _tag: "override"; readonly base: Policy; readonly next: Permission.Ruleset }
   | { readonly _tag: "fallback"; readonly base: Policy; readonly secondary: Policy }
+  | { readonly _tag: "preset"; readonly base: Policy; readonly preset: Permission.Ruleset }
 
 export const empty: Policy = { _tag: "rules", rules: [] }
 
@@ -99,6 +100,12 @@ export function fallback(base: Policy, secondary: Policy): Policy {
   if (isEmpty(base)) return secondary
   if (isEmpty(secondary)) return base
   return { _tag: "fallback", base, secondary }
+}
+
+/** Applies a session preset over `base` without allowing the preset to override explicit `deny` rules in `base`. */
+export function preset(base: Policy, rules: Permission.Ruleset): Policy {
+  if (rules.length === 0) return base
+  return { _tag: "preset", base, preset: rules }
 }
 
 function matchLast(
@@ -126,6 +133,11 @@ function evaluateRule(
       const primary = evaluateRule(policy.base, action, resource, options)
       if (primary !== undefined && primary.effect !== "ask") return primary
       return evaluateRule(policy.secondary, action, resource, options) ?? primary
+    }
+    case "preset": {
+      const base = evaluateRule(policy.base, action, resource, options)
+      if (base?.effect === "deny") return base
+      return matchLast(policy.preset, action, resource, options) ?? base
     }
   }
 }
@@ -183,6 +195,13 @@ export function reachableEffects(policy: Policy, action: string): ReadonlySet<Pe
       for (const effect of reachableEffects(policy.secondary, action)) result.add(effect)
       return result
     }
+    case "preset": {
+      const base = reachableEffects(policy.base, action)
+      if (base.size === 1 && base.has("deny")) return base
+      const result = foldReachable(base, policy.preset, action)
+      if (base.has("deny")) result.add("deny")
+      return result
+    }
   }
 }
 
@@ -216,6 +235,8 @@ export function relevant(policy: Policy, action: string): Permission.Ruleset {
       if (!reachableEffects(policy.base, action).has("ask")) return base
       return [...relevant(policy.secondary, action), ...base]
     }
+    case "preset":
+      return [...relevant(policy.base, action), ...policy.preset.filter((rule) => matchesAction(rule, action))]
   }
 }
 
@@ -245,6 +266,10 @@ export function scopedRules(policy: Policy, action: string): Permission.Ruleset 
       const base = scopedRules(policy.base, action)
       if (!reachableEffects(policy.base, action).has("ask")) return base
       return [...scopedRules(policy.secondary, action), ...base]
+    }
+    case "preset": {
+      const baseDenies = scopedRules(policy.base, action).filter((rule) => rule.effect === "deny")
+      return [...liveScoped(scopedRules(policy.base, action), policy.preset, action), ...baseDenies]
     }
   }
 }
